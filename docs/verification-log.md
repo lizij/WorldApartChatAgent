@@ -781,3 +781,8 @@
   · **0.21.2 出包（2026-12-24）**：`releases/WorldApartNpcAgent-0.21.2-win-portable.exe`
     （100,087,180 B，FileVersion/ProductVersion 0.21.2，SHA-256 F782DD11…F00E3）；data/data_test
     备份恢复各 450/11 个运行期写入保留、校验无缺失。
+  · **创意工坊更新（2026-12-24）**：`workshop/description.txt` 新增「8. 游戏编辑器（世界设定 + 人物设定）」
+    段并更新简短描述；`workshop/changenote.txt` 改为 v0.21.2；`node workshop/publish.mjs --user lizij163`
+    上传成功（ManifestID `1137642320087135056`，`Upload finished : OK`，visibility public，
+    `file_size 267,075,760`）。详细描述 3605 字符 / 7326 字节（<7800 安全线）。Steam Web API 复查：
+    description 含 v0.21.2 与「游戏编辑器」、无旧的 v0.20.0。内容包 254.7 MB（含预置 tts-engines）。
