@@ -211,6 +211,11 @@ export function defaults() {
         },
       },
     },
+    // 游戏编辑器（v1：世界设定 + 人物设定）。gameRoot 为空时自动尝试旧编辑器的
+    // %LOCALAPPDATA%\WorldApart.AI.Editor\settings.json → gameRoot；也可在管理页设置。
+    gameEditor: {
+      gameRoot: '',
+    },
   };
 }
 

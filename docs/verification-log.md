@@ -730,3 +730,54 @@
     真实 DeepSeek 9 项、性别 21/21（全部真实 NPC 与「身份」字段一致），全部通过。
   · **隐私声明变更**：0.19.x 写的「语音合成与朗读全在本机完成，不联网」不再成立，
     已改为「本地引擎完全离线；选择云端音色时台词文本会发送给服务商并计费」。
+
+- **游戏编辑器 v1（世界设定 + 人物设定，2026-12-24，0.21.0）**：新增管理页第 6 个 tab「游戏编辑器」。
+  · 实现：`src/gameEditor/{lz4,unityFs,catalog,patchStore,index}.js` 读当前游戏 YooAsset Luban bundle
+    （`defaultpackage_assets_luban_data.bundle`, 5958bb48…）现场生成原版基线：tbnpcbasecfg 1743 /
+    tbnpcaipersona 1159 / tbaiprompttemplate 233；读/写 `local.ai-timeout` 4 个 patch（含备份
+    `editor-backups`）；`/api/game-editor/*` 7 个接口；配置 `gameEditor.gameRoot`。
+  · 自测 `npm run test:game-editor`（`scripts/test-game-editor.mjs`，临时副本，绝不写真实 Mod 目录）：
+    **11 组全 PASS** —— catalog 计数 1743/1159/233、listNpcs total 1743、onlyChanged 4（旧 4 人自定义仍在）、
+    getNpc 100111 isCustom、getWorld rule.worldview、timeout 30→180、zero-change save（不建备份）、
+    preview 不落盘、save 前后文本、还原回原值、speakStyle 8000 上限 / 缺模板变量 / 未知 tier / bool 校验。
+  · HTTP 端到端（临时 WFC_HOME + 临时 mod 目录）：`/api/game-editor/status`→200（counts 同）；
+    npcs→200；npc 100111→200；world→200；preview（dryRun）无写盘；save→200 `{ok,backup,changed:1}`，
+    再看 100111 `isCustom`→false（恢复原版生效）。
+  · **实现后复核 2 轮**（详见 `docs/game-editor.md` §8）：后端修 6 项（空 save 仍建备份、
+    corrupt state 不报错、rollback 不删新建文件、persona 字段未验存在、全量重写 mtime、测试覆盖）；
+    前端修 3 项（textarea CRLF 被归一造成假改动、保存成功提示被重渲染清掉、筛选后超页）。
+  · 已知未做：registry 启用读写（遵守 `docs/contributing.md` §2.13 子进程约束，未引入
+    child_process）、restore 备份接口、preset/人物方案（P1）。设计/复核见 `docs/game-editor.md`。
+  · **0.21.1 界面改版（2026-12-24）**：按旧版 AI 编辑器截图重排游戏编辑器——左栏导航 + 人物卡片网格 +
+    双栏人物详情（字段下拉/语言下拉/字数/原版对照/撤销/恢复）/世界设定双栏。游戏目录改为
+    Electron 原生目录选择器（`ipcMain 'wfc:pick-directory'` + `electron/preload.cjs` `window.wfc.pickDirectory`），
+    删掉文本输入框与 legacy 自动读；浏览器下退回 `<input webkitdirectory>`。浏览器实测：无 console error、
+    24 张卡片/页、100111 详情可改→撤销、字段切换 propPlot 266/24000、世界 233 模板可列。
+  · **0.21.1 出包（2026-12-24）**：`releases/WorldApartNpcAgent-0.21.1-win-portable.exe`
+    （100,079,644 B，FileVersion/ProductVersion 0.21.1，SHA-256 40547B46…7CC217）。
+  · **出包（2026-12-24）**：`npm run dist:win` → `releases/WorldApartNpcAgent-0.21.0-win-portable.exe`
+    （100,076,457 B，FileVersion/ProductVersion 0.21.0，SHA-256 FEC8DFDE…6AB1）；`releases/tts-engines`
+    已就绪跳过复制；data/data_test 备份恢复各 459/11 文件保留、校验无缺失；dist/backend.cjs 362.4kb
+    含 createGameEditorService。未做图形窗口的 `--test` 启动冒烟（避免动用户进程）。
+
+- **游戏编辑器：人物头像 + 世界设定中文名 + 文案复核（2026-12-24，0.21.2）**：
+  · **头像**：新增 `src/gameEditor/portrait.js` 从 `tbnpcbasecfg.portraitIcon` → HeadPortrait bundle
+    （43e59d1f…，BundleID 541，167MB）里按名找 Texture2D → `.resS` 的 DXT5 → PNG（node:zlib+CRC32）。
+    `GET /api/game-editor/portrait/:id`；`listNpcs.items[].hasPortrait`、`getNpc.portrait`。1743 条里
+    1565 条有头像、178 条空（空值/`id≤0` 保持首字占位）。
+  · **头像加载慢的根因**：`bundleCache` 以头像路径为 key → 每张都重读重解压 167MB（实测 1.35s/张）。
+    改按 `root|FileHash` 缓存：第一张 1.33s，其后 12–15ms/张（24 张一页约 1.6s）；manifest 也缓存。
+  · **世界设定中文名**：新增 `src/gameEditor/promptLabels.js`；旧 23 个沿用旧 exe 的官方名，
+    新 210 个逐条中文短名，兜底取 templateText 第一行；`listWorld/getWorld` 返回 `label`，列表只显示中文名
+    （233 个 label 唯一、≤22 字、无英文）。旧 23 例：`rule.worldview`→世界观、`task.chat`→闲聊任务。
+  · **文案复核**：删左栏「游戏编辑器 / v1 · 世界设定 + 人物设定」标题块；新增「游戏设置」tab
+    （`#geSettingsPane`，把左下的游戏目录选择/重新读取搬到右侧主区，未选目录时自动进入）；
+    删 `catalog 指纹`/`补丁目录`/`配置 ID`/`字段`/`占位` 等术语并改白话（`编号`、`恢复此项原版` 等）；
+    服务端字段标签去掉英文列名。
+  · **验证**：`npm run test:game-editor` **13 组 PASS**（新增 world labels / portrait png 两组）；
+    临时 home+mod 起服务浏览器实测：17/24 张有头像卡 `<img>` 全部 naturalWidth>0（其余无图显示首字）、
+    世界设定中文名列表 + 233 个模板、`body.innerText` 不再含 catalog/指纹/补丁目录/字段/占位；
+    `node --check` 全过。
+  · **0.21.2 出包（2026-12-24）**：`releases/WorldApartNpcAgent-0.21.2-win-portable.exe`
+    （100,087,180 B，FileVersion/ProductVersion 0.21.2，SHA-256 F782DD11…F00E3）；data/data_test
+    备份恢复各 450/11 个运行期写入保留、校验无缺失。

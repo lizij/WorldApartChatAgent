@@ -24,6 +24,7 @@
   <button class="tab" data-tab="labs">实验功能</button>
   <button class="tab" data-tab="logs">执行日志</button>
   <button class="tab" data-tab="npcs">NPC 记忆</button>
+  <button class="tab" data-tab="editor">游戏编辑器</button>
 </nav>
 
 <main>
@@ -367,6 +368,87 @@
       </div>
     </div>
   </section>
+
+  <!-- 游戏编辑器：v1 世界设定 + 人物设定 -->
+  <section id="tab-editor" class="tab-pane ge-pane">
+    <div class="ge-shell">
+      <aside class="ge-side">
+        <nav class="ge-nav">
+          <button class="ge-nav-btn active" data-ge-tab="npc">人物设定</button>
+          <button class="ge-nav-btn" data-ge-tab="world">世界设定</button>
+          <button class="ge-nav-btn" data-ge-tab="settings">游戏设置</button>
+        </nav>
+      </aside>
+
+      <div class="ge-main">
+        <div class="ge-main-head">
+          <div>
+            <h2 class="ge-title" id="geTitle">人物设定</h2>
+            <p class="ge-subtitle" id="geStatus">尚未读取。</p>
+          </div>
+          <div class="ge-count" id="geStat"></div>
+        </div>
+        <p class="ge-detail-line" id="geStatusDetail"></p>
+
+        <div id="geNpcPane" class="ge-pane-body">
+          <div id="geNpcListView">
+            <div class="ge-toolbar">
+              <input id="geNpcSearch" class="ge-search" placeholder="搜索姓名、称号或编号" />
+              <button class="btn" id="geNpcGo">搜索</button>
+              <label class="check ge-only"><input type="checkbox" id="geOnlyChanged" /> 只看改过的</label>
+            </div>
+            <div id="geNpcList" class="ge-card-grid"></div>
+            <div class="ge-pager">
+              <button class="btn sm" id="geNpcPrev">上一页</button>
+              <span class="ge-page-num" id="geNpcPage"></span>
+              <button class="btn sm" id="geNpcNext">下一页</button>
+            </div>
+            <p class="hint" id="geNpcCount"></p>
+          </div>
+          <div id="geNpcEditor" class="ge-detail" hidden></div>
+        </div>
+
+        <div id="geWorldPane" class="ge-pane-body" hidden>
+          <div class="ge-world-layout">
+            <div class="ge-world-listbox">
+              <div class="ge-toolbar compact">
+                <input id="geWorldSearch" class="ge-search" placeholder="搜索世界设定名称（如 世界观）" />
+                <button class="btn" id="geWorldGo">搜索</button>
+              </div>
+              <div id="geWorldList" class="ge-world-list"></div>
+            </div>
+            <div id="geWorldEditor" class="ge-detail ge-world-editor" hidden></div>
+          </div>
+          <div class="ge-timeout-card">
+            <div class="ge-field-title">回复等待</div>
+            <div class="ge-toolbar compact">
+              <label class="ge-timeout-label">回复等待时间（30–1800 秒）
+                <input type="number" id="geTimeout" min="30" max="1800" />
+              </label>
+              <button class="btn" id="geTimeoutSave">保存回复等待</button>
+              <span class="saved-hint" id="geTimeoutHint"></span>
+            </div>
+            <p class="hint" id="geTimeoutBase"></p>
+          </div>
+        </div>
+
+        <div id="geSettingsPane" class="ge-pane-body" hidden>
+          <div class="ge-setting-card">
+            <h3>游戏目录</h3>
+            <p class="ge-setting-desc">游戏编辑器要读取《不问凡尘》里的人物和世界观设定。请选择 WorldApart.exe 所在的文件夹。这里的修改只保存在本工具的设置中，不会改动游戏文件。</p>
+            <div class="ge-dir-path ge-dir-path-wide" id="geGameRoot">未选择游戏目录</div>
+            <div class="ge-setting-actions">
+              <button class="btn primary" id="gePickDir">选择游戏目录…</button>
+              <button class="btn" id="geReload">重新读取</button>
+              <span class="ge-side-status" id="geSideStatus">未连接</span>
+            </div>
+            <input type="file" id="geDirPicker" webkitdirectory hidden />
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
 </main>
 
 <!-- 语音朗读共用播放器：自动播放与手动播放都走它 -->

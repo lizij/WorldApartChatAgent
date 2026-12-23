@@ -41,6 +41,7 @@
 | `tts.rate` / `tts.pitch` | 合成语速（0.5~3）/ 音调（0.5~2），默认 1.0；逐 NPC 可覆盖 |
 | `tts.volume` | **播放音量**（0~1，默认 0.8）：只在页面 `<audio>.volume` 生效，不参与合成、不进缓存 |
 | `tts.maxChars` | 单条朗读字数上限（默认 600）；超出按句切，不切半个词 |
+| `gameEditor.gameRoot` | 游戏编辑器（v1 世界设定 + 人物设定）的游戏目录（WorldApart.exe 所在目录）。空 = 未设置；在管理页「游戏编辑器」左栏点「选择游戏目录…」用 Electron 原生目录选择器选（不提供文本输入框、不自动探测）。测试可用 `WFC_GAME_EDITOR_GAME_ROOT` / `WFC_GAME_EDITOR_MOD_DIR` 覆盖（后者指 `local.ai-timeout` 目录，测试绝不写真目录） |
 
 > **`maxMemoryChars` 必须与 `maxTokens` 匹配（重要）**：实测中文约 **1.4 汉字/token**，
 > 故有效上限 ≈ `maxTokens × 1.4`。上限若超过这个值，模型物理上写不出那么长——

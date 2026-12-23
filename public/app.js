@@ -1001,6 +1001,450 @@ $$('[data-copy]').forEach((btn) =>
   }),
 );
 
+// —— 游戏编辑器（v1：世界设定 + 人物设定）——
+// 管理接口前缀 /api/game-editor/*；数据来自当前游戏安装的 Luban 表（catalog）+ local.ai-timeout 补丁。
+const GE_LANGS = ['zh-Hans', 'zh-Hant', 'en-US'];
+const GE_FIELD_LABEL = {
+  speakStyle: '说话风格',
+  hiddenPersona: '隐藏人设 · 实验',
+  hiddenTrigger: '隐藏人设触发条件 · 实验',
+  overDrive: '特殊指令 · 实验',
+  propPlot: '人物背景',
+  usePersonalIntimacyAttitude: '使用个人关系态度',
+  attitudeByIntimacy: '亲密度态度',
+  daoCompanionAttitudeByIntimacy: '道侣态度',
+  daoCompanionGreeting: '道侣问候',
+};
+const GE_FIELD_ORDER = ['speakStyle', 'hiddenPersona', 'hiddenTrigger', 'overDrive', 'propPlot', 'usePersonalIntimacyAttitude', 'attitudeByIntimacy', 'daoCompanionAttitudeByIntimacy', 'daoCompanionGreeting'];
+const geState = {
+  status: null, tab: 'npc', page: 1, total: 0, pageSize: 24, q: '', only: false,
+  npcList: [], npc: null, npcDraft: null, npcEntry: '', npcLang: 'zh-Hans',
+  worldList: [], world: null, worldDraft: null, worldLang: 'zh-Hans',
+};
+
+// 浏览器 textarea 会把值里的 CRLF 归一化成 LF（游戏旧补丁里 rule.worldview 是 CRLF）：
+// 比较时先归一（否则没改也会被当成改动 → 把原版换行磨掉）；真要保存时把原换行风格补回去。
+function geNormEol(s) { return String(s).replace(/\r\n/g, '\n'); }
+function geEolFor(value, saved) {
+  const s = String(value);
+  return String(saved).includes('\r\n') && !s.includes('\r') ? s.replace(/\n/g, '\r\n') : s;
+}
+function geInitial(name) { const t = String(name || '').trim(); return t ? t.slice(0, 1) : '?'; }
+function geBadge(text, cls) { return `<span class="ge-badge${cls ? ' ' + cls : ''}">${esc(text)}</span>`; }
+
+function geActivateSub(tab) {
+  geState.tab = tab;
+  $$('[data-ge-tab]').forEach((b) => b.classList.toggle('active', b.dataset.geTab === tab));
+  const np = $('#geNpcPane');
+  const wp = $('#geWorldPane');
+  const sp = $('#geSettingsPane');
+  if (np) np.hidden = tab !== 'npc';
+  if (wp) wp.hidden = tab !== 'world';
+  if (sp) sp.hidden = tab !== 'settings';
+  const title = $('#geTitle');
+  if (title) title.textContent = tab === 'world' ? '世界设定' : tab === 'settings' ? '游戏设置' : '人物设定';
+  geUpdateStat();
+  if (tab === 'world' && !geState.worldList.length) geLoadWorldList().catch(() => {});
+}
+
+function geUpdateStat() {
+  const s = geState.status;
+  const el = $('#geStat');
+  if (!el || !s || !s.catalog || geState.tab === 'settings') { if (el) el.textContent = ''; return; }
+  el.textContent = geState.tab === 'world' ? `${s.catalog.counts.prompts} 个世界模板` : `${s.catalog.counts.npcs} 位人物`;
+}
+
+async function geLoadStatus() {
+  const s = await api('/api/game-editor/status');
+  geState.status = s;
+  const rootEl = $('#geGameRoot');
+  if (rootEl) rootEl.textContent = s.gameRoot || '未选择游戏目录';
+  const el = $('#geStatus');
+  const de = $('#geStatusDetail');
+  const side = $('#geSideStatus');
+  if (!el) return s;
+  if (!s.gameRoot) el.textContent = '还没有选择游戏目录。请到「游戏设置」选择 WorldApart.exe 所在的文件夹。';
+  else if (!s.gameRootValid) el.textContent = '这个文件夹里没有找到游戏数据，请到「游戏设置」重新选择。';
+  else if (s.catalogError) el.textContent = '读取游戏数据失败，请到「游戏设置」重新选择游戏目录。';
+  else el.textContent = `已连接 · 共 ${s.catalog.counts.npcs} 位人物 · ${s.catalog.counts.prompts} 个世界模板 · 已修改 ${s.patch.customNpcs} 位人物 / ${s.patch.customWorlds} 个世界模板`;
+  if (de) de.textContent = s.catalog ? '修改会另存到本工具自己的设置里，不会改动游戏文件。' : '';
+  if (side) { side.textContent = s.catalog ? '已连接' : (s.gameRoot ? '目录无效' : '未连接'); side.className = 'ge-side-status ' + (s.catalog ? 'ok' : 'warn'); }
+  const t = s.patch && s.patch.timeout;
+  if (t && $('#geTimeout')) {
+    $('#geTimeout').value = t.saved;
+    $('#geTimeoutBase').textContent = `原版 ${t.base} 秒 · 当前${t.isCustom ? '已自定义' : '与原版一致'}`;
+  }
+  geUpdateStat();
+  return s;
+}
+
+let geFileInputHooked = false;
+async function geChooseGameDir() {
+  let dir = '';
+  if (window.wfc && typeof window.wfc.pickDirectory === 'function') {
+    dir = await window.wfc.pickDirectory(geState.status?.gameRoot || '');
+  } else {
+    const inp = $('#geDirPicker');
+    if (inp) inp.click();
+    return;
+  }
+  if (!dir) return;
+  await geApplyGameDir(dir);
+}
+async function geApplyGameDir(dir) {
+  try {
+    await api('/api/game-editor/config', { method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ gameRoot: dir }) });
+    await geLoadStatus();
+    await geLoadNpcList(1);
+  } catch (e) { const el = $('#geStatus'); if (el) el.textContent = '连接失败：' + String(e.message || e); }
+}
+async function geFileDirPicked(ev) {
+  const f = ev.target.files && ev.target.files[0];
+  if (!f) return;
+  const p = f.path || '';
+  if (p) return geApplyGameDir(p);
+  const rel = (f.webkitRelativePath || '').split('/')[0] || '';
+  const el = $('#geStatus'); if (el) el.textContent = '浏览器里拿不到文件夹位置，请在桌面窗口里使用「选择游戏目录…」' + (rel ? '（你选了：' + rel + '）' : '');
+}
+
+function geAvatarHtml(name, id, cls, has) {
+  return `<div class="${cls}"><span>${esc(geInitial(name))}</span>${has ? `<img src="/api/game-editor/portrait/${id}" alt="" loading="lazy" onerror="this.remove()" />` : ''}</div>`;
+}
+
+function geCardHtml(it) {
+  return `<div class="ge-npc-card${it.isCustom ? ' is-custom' : ''}" data-ge-npc="${it.id}">
+    ${geAvatarHtml(it.name, it.id, 'ge-npc-cover', it.hasPortrait)}
+    <div class="ge-npc-meta"><div class="ge-npc-name">${esc(it.name || '#' + it.id)}${it.isCustom ? geBadge('已自定义', 'custom') : ''}</div>
+    <div class="ge-npc-sub">${esc(it.title || '—')} · ${it.id}</div><div class="ge-npc-sub">${it.hasPersona ? '人设与背景' : '仅背景'}</div></div></div>`;
+}
+
+async function geLoadNpcList(page = 1) {
+  if ($('#geNpcSearch')) geState.q = $('#geNpcSearch').value.trim();
+  if ($('#geOnlyChanged')) geState.only = $('#geOnlyChanged').checked;
+  const qs = new URLSearchParams({ q: geState.q, page: String(page), pageSize: String(geState.pageSize), onlyChanged: geState.only ? '1' : '0' });
+  const r = await api('/api/game-editor/npcs?' + qs.toString());
+  geState.page = r.page;
+  geState.total = r.total;
+  geState.npcList = r.items;
+  $('#geNpcCount').textContent = `共 ${r.total} 位 · 第 ${r.page} 页`;
+  const pages = Math.max(1, Math.ceil(r.total / r.pageSize));
+  $('#geNpcPage').textContent = `${r.page} / ${pages}`;
+  if (r.total > 0 && r.page > pages) return geLoadNpcList(pages);
+  $('#geNpcPrev').disabled = r.page <= 1;
+  $('#geNpcNext').disabled = r.page >= pages;
+  $('#geNpcList').innerHTML = r.items.length ? r.items.map(geCardHtml).join('') : '<p class="hint">没有匹配的人物。</p>';
+  $$('#geNpcList [data-ge-npc]').forEach((el) => el.addEventListener('click', () => geOpenNpc(Number(el.dataset.geNpc))));
+}
+
+function geNpcEntries(n) {
+  const rank = (k) => { const i = GE_FIELD_ORDER.indexOf(k); return i < 0 ? 99 : i; };
+  const arr = [];
+  for (const f of [...n.fields].sort((a, b) => rank(a.key) - rank(b.key))) {
+    const lab = GE_FIELD_LABEL[f.key] || f.label || f.key;
+    if (f.kind === 'tiers') {
+      for (const t of f.tiers) arr.push({ value: `t:${f.key}:${t.tier}`, label: `${lab} · 阶段 ${t.tier}` });
+    } else arr.push({ value: `f:${f.key}`, label: f.kind === 'bool' ? lab : lab });
+  }
+  return arr;
+}
+function geNpcEntryField(n, value) {
+  if (!value) return null;
+  const p = value.split(':');
+  if (p[0] === 'f') return { kind: n.fields.find((x) => x.key === p[1])?.kind, field: n.fields.find((x) => x.key === p[1]) };
+  if (p[0] === 't') { const f = n.fields.find((x) => x.key === p[1]); const t = f && f.tiers.find((x) => String(x.tier) === p[2]); return { kind: 'tiers', field: f, tier: t }; }
+  return null;
+}
+function geNpcDraftKey(fieldKey, tier, lang) { return `${fieldKey}|${tier === undefined ? '' : tier}|${lang}`; }
+function geInitNpcDraft(n) {
+  const d = {};
+  for (const f of n.fields) {
+    if (f.kind === 'lang') for (const l of GE_LANGS) d[geNpcDraftKey(f.key, undefined, l)] = f.values[l].saved;
+    else if (f.kind === 'bool') d[geNpcDraftKey(f.key, undefined, '')] = f.saved;
+    else if (f.kind === 'tiers') for (const t of f.tiers) for (const l of GE_LANGS) d[geNpcDraftKey(f.key, t.tier, l)] = t.values[l].saved;
+  }
+  geState.npcDraft = d;
+}
+function geNpcDraftSaved(n, entry) {
+  const inf = geNpcEntryField(n, entry);
+  if (!inf) return '';
+  if (inf.kind === 'bool') return !!inf.field.saved;
+  if (inf.kind === 'tiers') return inf.tier ? inf.tier.values[geState.npcLang].saved : '';
+  return inf.field.values[geState.npcLang].saved;
+}
+function geNpcDraftBase(n, entry) {
+  const inf = geNpcEntryField(n, entry);
+  if (!inf) return '';
+  if (inf.kind === 'bool') return !!inf.field.base;
+  if (inf.kind === 'tiers') return inf.tier ? inf.tier.values[geState.npcLang].base : '';
+  return inf.field.values[geState.npcLang].base;
+}
+function geSetNpcDraft(entry, val) {
+  const inf = geNpcEntryField(geState.npc, entry);
+  if (!inf) return;
+  if (inf.kind === 'bool') geState.npcDraft[geNpcDraftKey(inf.field.key, undefined, '')] = !!val;
+  else if (inf.kind === 'tiers') geState.npcDraft[geNpcDraftKey(inf.field.key, inf.tier.tier, geState.npcLang)] = val;
+  else geState.npcDraft[geNpcDraftKey(inf.field.key, undefined, geState.npcLang)] = val;
+}
+function geGetNpcDraft(entry) {
+  const inf = geNpcEntryField(geState.npc, entry);
+  if (!inf) return '';
+  if (inf.kind === 'bool') return geState.npcDraft[geNpcDraftKey(inf.field.key, undefined, '')];
+  if (inf.kind === 'tiers') return geState.npcDraft[geNpcDraftKey(inf.field.key, inf.tier.tier, geState.npcLang)];
+  return geState.npcDraft[geNpcDraftKey(inf.field.key, undefined, geState.npcLang)];
+}
+function geNpcIsDirty(n) {
+  for (const f of n.fields) {
+    if (f.kind === 'lang') { for (const l of GE_LANGS) if (geNormEol(geState.npcDraft[geNpcDraftKey(f.key, undefined, l)]) !== geNormEol(f.values[l].saved)) return true; }
+    else if (f.kind === 'bool') { if (geState.npcDraft[geNpcDraftKey(f.key, undefined, '')] !== f.saved) return true; }
+    else if (f.kind === 'tiers') for (const t of f.tiers) for (const l of GE_LANGS) if (geNormEol(geState.npcDraft[geNpcDraftKey(f.key, t.tier, l)]) !== geNormEol(t.values[l].saved)) return true;
+  }
+  return false;
+}
+function geNpcDirtyCount(n) {
+  let c = 0;
+  for (const f of n.fields) {
+    if (f.kind === 'lang') { for (const l of GE_LANGS) if (geNormEol(geState.npcDraft[geNpcDraftKey(f.key, undefined, l)]) !== geNormEol(f.values[l].saved)) c++; }
+    else if (f.kind === 'bool') { if (geState.npcDraft[geNpcDraftKey(f.key, undefined, '')] !== f.saved) c++; }
+    else if (f.kind === 'tiers') for (const t of f.tiers) for (const l of GE_LANGS) if (geNormEol(geState.npcDraft[geNpcDraftKey(f.key, t.tier, l)]) !== geNormEol(t.values[l].saved)) c++;
+  }
+  return c;
+}
+
+function geRenderNpcEditArea() {
+  const n = geState.npc;
+  const area = $('#geNpcEditArea');
+  if (!n || !area) return;
+  const inf = geNpcEntryField(n, geState.npcEntry);
+  const hint = $('#geNpcFieldHint');
+  if (!inf) { area.innerHTML = ''; return; }
+  if (hint) hint.textContent = inf.field.kind === 'bool' ? '勾选后启用。' : '';
+  if (inf.field.kind === 'bool') {
+    area.innerHTML = `<label class="check ge-bool-edit"><input type="checkbox" id="geNpcEditBool"${geGetNpcDraft(geState.npcEntry) ? ' checked' : ''} /> ${esc(GE_FIELD_LABEL[inf.field.key] || inf.field.key)}</label>`;
+    const cb = $('#geNpcEditBool');
+    if (cb) cb.addEventListener('change', () => { geSetNpcDraft(geState.npcEntry, cb.checked); geRenderNpcEditMeta(); });
+    return;
+  }
+  const val = geGetNpcDraft(geState.npcEntry);
+  const base = geNpcDraftBase(n, geState.npcEntry);
+  const saved = geNpcDraftSaved(n, geState.npcEntry);
+  const max = inf.field.key === 'speakStyle' ? 8000 : 24000;
+  area.innerHTML = `<textarea id="geNpcEditText" class="ge-textarea" data-ge-max="${max}" data-ge-fkey="${esc(inf.field.key)}">${esc(val)}</textarea>
+    <div class="ge-edit-meta"><span id="geNpcCharCount">${val.length} / ${max}</span><span class="ge-edit-saved">${geNormEol(val) === geNormEol(saved) ? '与上次保存一致' : '有未保存修改'}</span></div>
+    <div class="ge-edit-links"><button class="ge-linkbtn" id="geNpcUndo">撤销此项修改</button><button class="ge-linkbtn" id="geNpcResetField">恢复此项原版</button><label class="check ge-orig-toggle"><input type="checkbox" id="geNpcOrigToggle" /> 原版对照</label></div>
+    <pre id="geNpcOrigBox" class="ge-orig-box" hidden>${esc(base)}</pre>`;
+  const ta = $('#geNpcEditText');
+  if (ta) ta.addEventListener('input', () => {
+    geSetNpcDraft(geState.npcEntry, ta.value);
+    geRenderNpcEditMeta();
+  });
+  const undo = $('#geNpcUndo'); if (undo) undo.addEventListener('click', () => { geSetNpcDraft(geState.npcEntry, saved); geRenderNpcEditor(); });
+  const rst = $('#geNpcResetField'); if (rst) rst.addEventListener('click', () => geResetNpcField(inf.field.key));
+  const ot = $('#geNpcOrigToggle'); if (ot) ot.addEventListener('change', () => { const b = $('#geNpcOrigBox'); if (b) b.hidden = !ot.checked; });
+}
+
+function geRenderNpcEditMeta() {
+  const n = geState.npc; if (!n) return;
+  const saved = geNpcDraftSaved(n, geState.npcEntry);
+  const cur = geGetNpcDraft(geState.npcEntry);
+  const sm = document.querySelector('.ge-edit-saved');
+  if (sm) sm.textContent = geNormEol(cur) === geNormEol(saved) ? '与上次保存一致' : '有未保存修改';
+  const ta = $('#geNpcEditText');
+  if (ta) {
+    const max = Number(ta.dataset.geMax) || 24000;
+    const cc = $('#geNpcCharCount');
+    if (cc) { cc.textContent = `${ta.value.length} / ${max}`; cc.className = ta.value.length > max ? 'ge-over' : ''; }
+  }
+  const dirty = $('#geNpcDirty'); if (dirty) dirty.textContent = geNpcDirtyCount(n) ? `草稿：${geNpcDirtyCount(n)} 项更改` : '没有未保存修改';
+}
+
+function geResetNpcField(fieldKey) {
+  const n = geState.npc;
+  const f = n.fields.find((x) => x.key === fieldKey);
+  if (!f) return;
+  if (f.kind === 'lang') for (const l of GE_LANGS) geState.npcDraft[geNpcDraftKey(f.key, undefined, l)] = f.values[l].base;
+  else if (f.kind === 'bool') geState.npcDraft[geNpcDraftKey(f.key, undefined, '')] = f.base;
+  else if (f.kind === 'tiers') for (const t of f.tiers) for (const l of GE_LANGS) geState.npcDraft[geNpcDraftKey(f.key, t.tier, l)] = t.values[l].base;
+  geRenderNpcEditor();
+}
+function geResetNpcAll() {
+  const n = geState.npc; if (!n) return;
+  for (const f of n.fields) geResetNpcFieldQuiet(f);
+  geRenderNpcEditor();
+}
+function geResetNpcFieldQuiet(f) {
+  if (f.kind === 'lang') for (const l of GE_LANGS) geState.npcDraft[geNpcDraftKey(f.key, undefined, l)] = f.values[l].base;
+  else if (f.kind === 'bool') geState.npcDraft[geNpcDraftKey(f.key, undefined, '')] = f.base;
+  else if (f.kind === 'tiers') for (const t of f.tiers) for (const l of GE_LANGS) geState.npcDraft[geNpcDraftKey(f.key, t.tier, l)] = t.values[l].base;
+}
+
+function geNpcMiniList() {
+  const n = geState.npc;
+  return `<div class="ge-detail-side"><div class="ge-detail-side-title">人物</div>${geState.npcList.map((it) => `<div class="ge-mini${it.id === n.id ? ' active' : ''}" data-ge-mini="${it.id}"><span class="ge-mini-ava">${esc(geInitial(it.name))}</span><span class="ge-mini-name">${esc(it.name || '#' + it.id)}</span>${it.isCustom ? geBadge('已自定义') : ''}</div>`).join('')}<div class="ge-detail-side-foot">${geState.npcList.length} 位 · 第 ${geState.page} / ${Math.max(1, Math.ceil(geState.total / geState.pageSize))} 页</div></div>`;
+}
+
+function geRenderNpcEditor() {
+  const n = geState.npc;
+  const host = $('#geNpcEditor');
+  if (!n) return;
+  if (!geState.npcDraft) geInitNpcDraft(n);
+  const entries = geNpcEntries(n);
+  if (!geState.npcEntry || !entries.some((e) => e.value === geState.npcEntry)) {
+    geState.npcEntry = entries.find((e) => e.value === 'f:speakStyle')?.value || entries[0]?.value || '';
+  }
+  host.hidden = false;
+  host.innerHTML = `<div class="ge-detail-wrap">${geNpcMiniList()}<div class="ge-detail-body">
+    <button class="ge-linkbtn ge-back" id="geNpcBack">‹ 返回人物库</button>
+    <div class="ge-detail-head">${geAvatarHtml(n.name, n.id, 'ge-detail-ava', !!n.portrait)}<div><div class="ge-detail-name">${esc(n.name || '#' + n.id)}</div><div class="ge-detail-sub">${esc(n.title || '—')} · 编号 ${n.id}</div></div><div class="ge-detail-tags">${geBadge(n.hasPersona ? '人设与背景' : '仅背景')}${n.isCustom ? geBadge('已自定义', 'custom') : ''}</div></div>
+    <p class="ge-detail-note">这里列出的都是游戏里这个人物的设定。编号相同的人物共用同一份设定。修改保存后，重新启动游戏生效。</p>
+    <div class="ge-selectrow"><select id="geNpcFieldSel" class="ge-select">${entries.map((e) => `<option value="${esc(e.value)}"${e.value === geState.npcEntry ? ' selected' : ''}>${esc(e.label)}</option>`).join('')}</select><select id="geNpcLangSel" class="ge-select ge-lang-select">${GE_LANGS.map((l) => `<option value="${l}"${l === geState.npcLang ? ' selected' : ''}>${l}</option>`).join('')}</select></div>
+    <p class="ge-field-hint" id="geNpcFieldHint"></p>
+    <div id="geNpcEditArea"></div>
+    <div class="ge-footer-actions"><button class="btn" id="geNpcResetAll">恢复此人物原版</button><button class="btn primary" id="geNpcSaveBtn">保存此人物</button><span class="saved-hint" id="geNpcDirty">没有未保存修改</span><span class="saved-hint" id="geNpcHint"></span></div>
+  </div></div>`;
+  host.querySelector('#geNpcBack').addEventListener('click', geBackToNpcList);
+  host.querySelector('#geNpcFieldSel').addEventListener('change', (e) => { geState.npcEntry = e.target.value; geRenderNpcEditor(); });
+  host.querySelector('#geNpcLangSel').addEventListener('change', (e) => { geState.npcLang = e.target.value; geRenderNpcEditor(); });
+  host.querySelector('#geNpcResetAll').addEventListener('click', geResetNpcAll);
+  host.querySelector('#geNpcSaveBtn').addEventListener('click', geSaveNpc);
+  host.querySelectorAll('[data-ge-mini]').forEach((el) => el.addEventListener('click', () => geOpenNpc(Number(el.dataset.geMini))));
+  geRenderNpcEditArea();
+  const dirty = $('#geNpcDirty'); if (dirty) dirty.textContent = geNpcDirtyCount(n) ? `草稿：${geNpcDirtyCount(n)} 项更改` : '没有未保存修改';
+}
+
+async function geOpenNpc(id) {
+  const r = await api('/api/game-editor/npcs/' + encodeURIComponent(id));
+  geState.npc = r.npc;
+  geState.npcDraft = null;
+  geState.npcEntry = ''; geState.npcLang = 'zh-Hans';
+  $('#geNpcListView').hidden = true;
+  $('#geNpcEditor').hidden = false;
+  geRenderNpcEditor();
+  const main = $('.ge-main'); if (main) main.scrollTop = 0;
+}
+function geBackToNpcList() {
+  geState.npc = null; geState.npcDraft = null;
+  $('#geNpcEditor').hidden = true; $('#geNpcEditor').innerHTML = '';
+  $('#geNpcListView').hidden = false;
+}
+
+function geCollectNpcChanges() {
+  const n = geState.npc; const out = [];
+  for (const f of n.fields) {
+    if (f.kind === 'lang') {
+      for (const l of GE_LANGS) {
+        const val = geState.npcDraft[geNpcDraftKey(f.key, undefined, l)];
+        if (geNormEol(val) !== geNormEol(f.values[l].saved)) out.push({ table: f.key === 'propPlot' ? 'tbnpcbasecfg' : 'tbnpcaipersona', key: n.id, field: f.key, lang: l, value: geEolFor(val, f.values[l].saved) });
+      }
+    } else if (f.kind === 'bool') {
+      const val = geState.npcDraft[geNpcDraftKey(f.key, undefined, '')];
+      if (val !== f.saved) out.push({ table: 'tbnpcaipersona', key: n.id, field: f.key, value: !!val });
+    } else if (f.kind === 'tiers') {
+      for (const t of f.tiers) for (const l of GE_LANGS) {
+        const val = geState.npcDraft[geNpcDraftKey(f.key, t.tier, l)];
+        if (geNormEol(val) !== geNormEol(t.values[l].saved)) out.push({ table: 'tbnpcaipersona', key: n.id, field: f.key, tier: t.tier, lang: l, value: geEolFor(val, t.values[l].saved) });
+      }
+    }
+  }
+  return out;
+}
+
+async function geSaveNpc() {
+  const hint = $('#geNpcHint'); const changes = geCollectNpcChanges();
+  if (!changes.length) { hint.textContent = '没有改动。'; return; }
+  hint.textContent = '保存中…';
+  try {
+    const r = await api('/api/game-editor/save', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ changes, expectedSignature: geState.status?.patch?.signature }) });
+    const msg = `已保存（备份 ${r.backup}）。重启游戏后生效。`;
+    await geLoadStatus(); await geOpenNpc(geState.npc.id); await geLoadNpcList(geState.page);
+    $('#geNpcHint').textContent = msg;
+  } catch (e) { hint.textContent = '保存失败：' + String(e.message || e); }
+}
+
+// —— 世界设定 ——
+async function geLoadWorldList() {
+  const q = $('#geWorldSearch') ? $('#geWorldSearch').value.trim() : '';
+  const r = await api('/api/game-editor/world?q=' + encodeURIComponent(q));
+  geState.worldList = r.items;
+  $('#geWorldList').innerHTML = r.items.length ? r.items.map((it) => `<div class="ge-world-item${it.isCustom ? ' is-custom' : ''}" data-ge-world="${esc(it.key)}"><div class="ge-world-main"><div class="ge-world-name">${esc(it.label || it.key)}</div></div>${it.isCustom ? geBadge('已自定义', 'custom') : ''}</div>`).join('') : '<p class="hint">没有匹配的模板。</p>';
+  $$('#geWorldList [data-ge-world]').forEach((el) => el.addEventListener('click', () => geOpenWorld(el.dataset.geWorld)));
+}
+async function geOpenWorld(key) {
+  const r = await api('/api/game-editor/world/' + encodeURIComponent(key));
+  geState.world = r.world;
+  geState.worldDraft = {};
+  for (const l of GE_LANGS) geState.worldDraft[l] = r.world.values[l].saved;
+  geState.worldLang = 'zh-Hans';
+  geRenderWorldEditor();
+}
+function geRenderWorldEditor() {
+  const w = geState.world; if (!w) return;
+  const host = $('#geWorldEditor'); host.hidden = false;
+  const val = geState.worldDraft[geState.worldLang];
+  const v = w.values[geState.worldLang];
+  host.innerHTML = `<div class="ge-detail-body"><div class="ge-detail-head"><div><div class="ge-detail-name">${esc(w.label || w.key)}</div><div class="ge-detail-sub">世界设定 · 修改会影响所有使用这个模板的人物</div></div><div class="ge-detail-tags">${geBadge('世界设定')}${w.isCustom ? geBadge('已自定义', 'custom') : ''}</div></div>
+    <div class="ge-selectrow"><span class="ge-select ge-select-static">${esc(w.label || w.key)}</span><select id="geWorldLangSel" class="ge-select ge-lang-select">${GE_LANGS.map((l) => `<option value="${l}"${l === geState.worldLang ? ' selected' : ''}>${l}</option>`).join('')}</select></div>
+    <p class="ge-field-hint">原版里带花括号的词会被自动替换：${esc((v.vars || []).join(' ')) || '（无）'}。保存后重新启动游戏才会生效；旧对话可能还在用旧内容。</p>
+    <textarea id="geWorldEditText" class="ge-textarea">${esc(val)}</textarea>
+    <div class="ge-edit-meta"><span id="geWorldCharCount">${val.length} / 24000</span><span class="ge-edit-saved">${geNormEol(val) === geNormEol(v.saved) ? '与上次保存一致' : '有未保存修改'}</span></div>
+    <div class="ge-edit-links"><button class="ge-linkbtn" id="geWorldReset">恢复此模板原版</button><label class="check ge-orig-toggle"><input type="checkbox" id="geWorldOrigToggle" /> 原版对照</label></div>
+    <pre id="geWorldOrigBox" class="ge-orig-box" hidden>${esc(v.base)}</pre>
+    <div class="ge-footer-actions"><button class="btn primary" id="geWorldSaveBtn">保存此模板</button><span class="saved-hint" id="geWorldHint"></span></div></div>`;
+  const ta = $('#geWorldEditText');
+  if (ta) ta.addEventListener('input', () => { geState.worldDraft[geState.worldLang] = ta.value; const cc = $('#geWorldCharCount'); if (cc) cc.textContent = `${ta.value.length} / 24000`; });
+  const ls = $('#geWorldLangSel'); if (ls) ls.addEventListener('change', (e) => { geState.worldLang = e.target.value; geRenderWorldEditor(); });
+  const rs = $('#geWorldReset'); if (rs) rs.addEventListener('click', () => { geState.worldDraft[geState.worldLang] = v.base; geRenderWorldEditor(); });
+  const ot = $('#geWorldOrigToggle'); if (ot) ot.addEventListener('change', () => { const b = $('#geWorldOrigBox'); if (b) b.hidden = !ot.checked; });
+  const sb = $('#geWorldSaveBtn'); if (sb) sb.addEventListener('click', geSaveWorld);
+}
+async function geSaveWorld() {
+  if (!geState.world) return;
+  const w = geState.world; const changes = [];
+  for (const l of GE_LANGS) {
+    const val = geState.worldDraft[l]; const saved = w.values[l].saved;
+    if (geNormEol(val) !== geNormEol(saved)) changes.push({ table: 'tbaiprompttemplate', key: w.key, field: 'templateText', lang: l, value: geEolFor(val, saved) });
+  }
+  if (!changes.length) { $('#geWorldHint').textContent = '没有改动。'; return; }
+  $('#geWorldHint').textContent = '保存中…';
+  try {
+    const r = await api('/api/game-editor/save', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ changes, expectedSignature: geState.status?.patch?.signature }) });
+    const msg = `已保存（备份 ${r.backup}）。重启游戏后生效。`;
+    await geLoadStatus(); await geOpenWorld(w.key); await geLoadWorldList();
+    $('#geWorldHint').textContent = msg;
+  } catch (e) { $('#geWorldHint').textContent = '保存失败：' + String(e.message || e); }
+}
+
+async function geSaveTimeout() {
+  const v = Number($('#geTimeout').value);
+  if (!Number.isInteger(v) || v < 30 || v > 1800) { $('#geTimeoutHint').textContent = '须为 30–1800 的整数'; return; }
+  try {
+    await api('/api/game-editor/save', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ changes: [{ table: 'tbconstants', key: 100, field: 'CHAT_API_TIMEOUT_SECONDS', value: v }], expectedSignature: geState.status?.patch?.signature }) });
+    $('#geTimeoutHint').textContent = '已保存。重启游戏后生效。'; await geLoadStatus();
+  } catch (e) { $('#geTimeoutHint').textContent = '保存失败：' + String(e.message || e); }
+}
+
+function geOnShow() {
+  geLoadStatus().then(() => {
+    if (geState.status?.gameRootValid && geState.status?.catalog) geLoadNpcList(geState.page || 1).catch(() => {});
+    else if (!geState.status?.gameRoot) geActivateSub('settings');
+  }).catch((e) => { const el = $('#geStatus'); if (el) el.textContent = '连接失败：' + String(e.message || e); });
+}
+
+(function geWire() {
+  const bind = (sel, ev, fn) => { const el = $(sel); if (el) el.addEventListener(ev, fn); };
+  bind('#gePickDir', 'click', () => geChooseGameDir().catch((e) => { $('#geStatus').textContent = '选择目录失败：' + String(e.message || e); }));
+  bind('#geDirPicker', 'change', geFileDirPicked);
+  bind('#geReload', 'click', () => geOnShow());
+  $$('[data-ge-tab]').forEach((b) => b.addEventListener('click', () => geActivateSub(b.dataset.geTab)));
+  bind('#geNpcGo', 'click', () => geLoadNpcList(1).catch(() => {}));
+  bind('#geNpcSearch', 'keydown', (e) => { if (e.key === 'Enter') geLoadNpcList(1).catch(() => {}); });
+  bind('#geOnlyChanged', 'change', () => geLoadNpcList(1).catch(() => {}));
+  bind('#geNpcPrev', 'click', () => { if (geState.page > 1) geLoadNpcList(geState.page - 1).catch(() => {}); });
+  bind('#geNpcNext', 'click', () => geLoadNpcList(geState.page + 1).catch(() => {}));
+  bind('#geWorldGo', 'click', () => geLoadWorldList().catch(() => {}));
+  bind('#geWorldSearch', 'keydown', (e) => { if (e.key === 'Enter') geLoadWorldList().catch(() => {}); });
+  bind('#geTimeoutSave', 'click', () => geSaveTimeout());
+})();
+
 // —— Tabs ——
 const TAB_KEY = 'wfc.tab';
 const TAB_NAMES = new Set($$('.tab').map((t) => t.dataset.tab));
@@ -1019,6 +1463,7 @@ function activateTab(name, { remember = true } = {}) {
     loadTtsEngines();
   }
   if (key === 'labs') loadTtsEngines();
+  if (key === 'editor') geOnShow();
   if (!remember) return;
   try {
     localStorage.setItem(TAB_KEY, key);

@@ -74,6 +74,7 @@ import {
   clearCloudCache,
   cloudCacheStats,
 } from './tts/index.js';
+import { createGameEditorService } from './gameEditor/index.js';
 
 const MAX_BODY_BYTES = 32 * 1024 * 1024;
 
@@ -424,6 +425,7 @@ export function createServer({ config, logger, getPortFallback = null }) {
   const rewriter = new MemoryRewriter({ config, queue: queues });
   const requestRewriter = new RequestRewriter({ config });
   const idleFlusher = new IdleFlusher({ config, logger, summarizer });
+  const gameEditor = createGameEditorService({ config, logger });
 
   function cfg() {
     return config.get();
@@ -503,6 +505,129 @@ export function createServer({ config, logger, getPortFallback = null }) {
     );
   }
 
+  // —— 游戏编辑器（仅本机管理接口）——
+
+  function handleGameEditorStatus(req, res) {
+    try {
+      res.setHeader('content-type', 'application/json; charset=utf-8');
+      res.end(JSON.stringify(gameEditor.status()));
+    } catch (e) {
+      sendJsonError(res, 500, 'game_editor_error', String(e.message || e));
+    }
+  }
+
+  async function handleGameEditorConfig(req, res) {
+    let body;
+    try {
+      body = JSON.parse((await readBody(req)).toString('utf8'));
+    } catch {
+      return sendJsonError(res, 400, 'bad_request', '请求体不是合法 JSON');
+    }
+    try {
+      const out = gameEditor.setGameRoot(body?.gameRoot || '');
+      res.setHeader('content-type', 'application/json; charset=utf-8');
+      res.end(JSON.stringify({ ok: true, ...out }));
+    } catch (e) {
+      sendJsonError(res, 400, 'game_editor_error', String(e.message || e));
+    }
+  }
+
+  function handleGameEditorNpcs(req, res, url) {
+    try {
+      const q = url.searchParams.get('q') || '';
+      const page = Number(url.searchParams.get('page')) || 1;
+      const pageSize = Number(url.searchParams.get('pageSize')) || 24;
+      const onlyChanged = url.searchParams.get('onlyChanged') === '1' || url.searchParams.get('onlyChanged') === 'true';
+      res.setHeader('content-type', 'application/json; charset=utf-8');
+      res.end(JSON.stringify({ ok: true, ...gameEditor.listNpcs({ q, page, pageSize, onlyChanged }) }));
+    } catch (e) {
+      sendJsonError(res, 400, 'game_editor_error', String(e.message || e));
+    }
+  }
+
+  function handleGameEditorNpc(req, res, idRaw) {
+    let id = idRaw;
+    try {
+      id = decodeURIComponent(idRaw);
+    } catch {}
+    try {
+      const v = gameEditor.getNpc(id);
+      if (!v) return sendJsonError(res, 404, 'not_found', '人物不存在');
+      res.setHeader('content-type', 'application/json; charset=utf-8');
+      res.end(JSON.stringify({ ok: true, npc: v }));
+    } catch (e) {
+      sendJsonError(res, 400, 'game_editor_error', String(e.message || e));
+    }
+  }
+
+  function handleGameEditorPortrait(req, res, idRaw) {
+    let id = idRaw;
+    try { id = decodeURIComponent(idRaw); } catch {}
+    try {
+      const buf = gameEditor.getPortrait(id);
+      if (!buf) return sendJsonError(res, 404, 'not_found', '该人物没有头像');
+      res.writeHead(200, { 'content-type': 'image/png', 'cache-control': 'private, max-age=3600' });
+      res.end(buf);
+    } catch (e) {
+      sendJsonError(res, 400, 'game_editor_error', String(e.message || e));
+    }
+  }
+
+  function handleGameEditorWorldList(req, res, url) {
+    try {
+      res.setHeader('content-type', 'application/json; charset=utf-8');
+      res.end(JSON.stringify({ ok: true, ...gameEditor.listWorld(url.searchParams.get('q') || '') }));
+    } catch (e) {
+      sendJsonError(res, 400, 'game_editor_error', String(e.message || e));
+    }
+  }
+
+  function handleGameEditorWorld(req, res, keyRaw) {
+    let key = keyRaw;
+    try {
+      key = decodeURIComponent(keyRaw);
+    } catch {}
+    try {
+      const v = gameEditor.getWorld(key);
+      if (!v) return sendJsonError(res, 404, 'not_found', '模板不存在');
+      res.setHeader('content-type', 'application/json; charset=utf-8');
+      res.end(JSON.stringify({ ok: true, world: v }));
+    } catch (e) {
+      sendJsonError(res, 400, 'game_editor_error', String(e.message || e));
+    }
+  }
+
+  async function handleGameEditorSave(req, res) {
+    let body;
+    try {
+      body = JSON.parse((await readBody(req)).toString('utf8'));
+    } catch {
+      return sendJsonError(res, 400, 'bad_request', '请求体不是合法 JSON');
+    }
+    try {
+      const changes = body?.changes;
+      if (body?.dryRun) {
+        const out = gameEditor.preview(changes);
+        res.setHeader('content-type', 'application/json; charset=utf-8');
+        return res.end(JSON.stringify(out));
+      }
+      const out = gameEditor.save(changes, body?.expectedSignature || '');
+      res.setHeader('content-type', 'application/json; charset=utf-8');
+      res.end(JSON.stringify(out));
+    } catch (e) {
+      sendJsonError(res, 400, 'game_editor_error', String(e.message || e));
+    }
+  }
+
+  function handleGameEditorBackups(req, res) {
+    try {
+      res.setHeader('content-type', 'application/json; charset=utf-8');
+      res.end(JSON.stringify({ ok: true, items: gameEditor.listBackups() }));
+    } catch (e) {
+      sendJsonError(res, 500, 'game_editor_error', String(e.message || e));
+    }
+  }
+
   function handleGetConfig(req, res) {
     const c = cfg();
     res.setHeader('content-type', 'application/json; charset=utf-8');
@@ -520,6 +645,7 @@ export function createServer({ config, logger, getPortFallback = null }) {
         multiNpc: c.multiNpc,
         tts: c.tts,
         log: c.log,
+        gameEditor: c.gameEditor || { gameRoot: '' },
         // 派生上限：maxMemoryChars 受 maxTokens 物理约束，供管理页做交叉校验提示
         limits: {
           memoryEffectiveChars: effectiveMemoryChars(c),
@@ -2452,6 +2578,19 @@ export function createServer({ config, logger, getPortFallback = null }) {
           return res.end(JSON.stringify({ ok: true, detail }));
         }
         if (normPath === '/api/events' && req.method === 'GET') return handleEvents(req, res);
+        // 游戏编辑器（v1：世界设定 + 人物设定）
+        if (normPath === '/api/game-editor/status' && req.method === 'GET') return handleGameEditorStatus(req, res);
+        if (normPath === '/api/game-editor/config' && req.method === 'PUT') return await handleGameEditorConfig(req, res);
+        if (normPath === '/api/game-editor/npcs' && req.method === 'GET') return handleGameEditorNpcs(req, res, url);
+        if (normPath === '/api/game-editor/world' && req.method === 'GET') return handleGameEditorWorldList(req, res, url);
+        if (normPath === '/api/game-editor/save' && req.method === 'POST') return await handleGameEditorSave(req, res);
+        if (normPath === '/api/game-editor/backups' && req.method === 'GET') return handleGameEditorBackups(req, res);
+        const mgeNpc = normPath.match(/^\/api\/game-editor\/npcs\/([^/]+)$/);
+        if (mgeNpc && req.method === 'GET') return handleGameEditorNpc(req, res, mgeNpc[1]);
+        const mgePortrait = normPath.match(/^\/api\/game-editor\/portrait\/([^/]+)$/);
+        if (mgePortrait && req.method === 'GET') return handleGameEditorPortrait(req, res, mgePortrait[1]);
+        const mgeWorld = normPath.match(/^\/api\/game-editor\/world\/([^/]+)$/);
+        if (mgeWorld && req.method === 'GET') return handleGameEditorWorld(req, res, mgeWorld[1]);
         // 语音朗读（TTS）
         if (normPath === '/api/tts/voices' && req.method === 'GET') return await handleTtsVoices(req, res, url);
         if (normPath === '/api/tts/install' && req.method === 'POST') return await handleTtsInstall(req, res);

@@ -25,6 +25,7 @@
 | NPC 识别、注入优先级与记忆摘要规则 | [docs/memory-rules.md](docs/memory-rules.md) |
 | 管理接口与日志字段 | [docs/api.md](docs/api.md) |
 | 语音朗读（TTS）方案、引擎选择与界面设计 | [docs/tts.md](docs/tts.md) |
+| 游戏编辑器（世界/人物设定编辑）设计 | [docs/game-editor.md](docs/game-editor.md) |
 | 历史验证证据、缺陷复盘与排障 | [docs/verification-log.md](docs/verification-log.md) |
 | 目录结构、构建产物与文件职责 | 本文件 §3 |
 
@@ -338,6 +339,19 @@ data/  或  data_test/
   · **性别判定修复**：改用游戏下发的 `- **身份**：女` 字段（21/21 覆盖），
     删掉不可靠的代词词频——旧算法把李清月、索雅都误判成男声。
   · 验证：云端 22 项 + 混搭 22 项 + 真实 DeepSeek 9 项 + 性别 21 项，全通过。
+- 0.21.0：**新增「游戏编辑器」v1（世界设定 + 人物设定）**。管理页第 6 个 tab「游戏编辑器」→
+  `src/gameEditor/` 现场解析当前游戏 YooAsset Luban bundle 作原版基线（tbnpcbasecfg 1743 /
+  tbnpcaipersona 1159 / tbaiprompttemplate 233），读/写 `local.ai-timeout` 的 4 个 patch，逐字段
+  diff / 原版对照 / 恢复原版 / 备份；接口 `/api/game-editor/*`；配置 `gameEditor.gameRoot`。
+  设计/复核记录见 [docs/game-editor.md](docs/game-editor.md)。
+- 0.21.1：**游戏编辑器界面改版 + 目录选择器**。按旧版 AI 编辑器截图重排：左栏导航 + 人物卡片网格 +
+  双栏人物详情（字段/语言下拉、字数、原版对照）、世界设定双栏；游戏目录改用 Electron 原生目录选择器
+  （`electron/preload.cjs` → `window.wfc.pickDirectory`），删掉文本输入框与 legacy 自动读。
+- 0.21.2：**游戏编辑器：人物头像 + 世界设定中文名 + 文案复核**。`src/gameEditor/portrait.js` 从
+  HeadPortrait bundle 的 DXT5 Texture2D 解出 PNG（`GET /api/game-editor/portrait/:id`；无图回退首字）；
+  `promptLabels.js` 给 233 个世界设定模板中文名（旧 23 沿用旧 exe，新 210 按内容起名，列表不再露 key）；
+  新增「游戏设置」tab 放游戏目录选择（原左下 ge-dirbox 移入右主区），全页去掉 catalog 指纹/字段等术语；
+  修 `bundleCache` 按头像路径缓存导致每张 1.35s 的慢加载（改按 bundle 缓存 → 12–15ms/张）。
 
 > 逐条验证证据、修过的缺陷与排障手册见 [docs/verification-log.md](docs/verification-log.md)。
 

@@ -1,13 +1,24 @@
 // Electron 主进程：本进程内启动 NPC Agent 后端服务，内嵌 Chromium 窗口展示管理页。
 // 生命周期：开窗 = 启服务；关窗 = 服务与进程一并退出，无后台残留。仅面向 Windows 便携版。
 const path = require('node:path');
-const { app, BrowserWindow, shell, dialog } = require('electron');
+const { app, BrowserWindow, shell, dialog, ipcMain } = require('electron');
 
 let backend = null;
 let mainWindow = null;
 let cleanedUp = false;
 
 app.setName('WorldApartNpcAgent');
+
+// 游戏编辑器的「选择游戏目录…」：走系统目录选择器（管理页拿不到绝对路径）。
+ipcMain.handle('wfc:pick-directory', async (_event, defaultPath) => {
+  const r = await dialog.showOpenDialog(mainWindow || undefined, {
+    title: '选择《不问凡尘》游戏目录（WorldApart.exe 所在目录）',
+    defaultPath: typeof defaultPath === 'string' && defaultPath ? defaultPath : undefined,
+    properties: ['openDirectory'],
+  });
+  if (r.canceled || !r.filePaths.length) return '';
+  return r.filePaths[0];
+});
 
 // 语音朗读：自动播放不能依赖用户手势（玩家在游戏里操作，不会点管理页）
 app.commandLine.appendSwitch('autoplay-policy', 'no-user-gesture-required');
@@ -48,6 +59,7 @@ function createWindow(port) {
       contextIsolation: true,
       nodeIntegration: false,
       sandbox: true,
+      preload: path.join(__dirname, 'preload.cjs'),
       // 窗口最小化时也保持自动朗读的计时与播放
       backgroundThrottling: false,
     },

@@ -352,3 +352,116 @@ select:focus { border-color: var(--accent); }
 .mem-edit label { font-size: 12px; color: var(--muted); }
 .mem-edit .mem-draft { min-height: 180px; }
 .mem-edit code { background: var(--panel2); border-radius: 4px; padding: 0 4px; font-size: 11.5px; }
+
+/* ================= 游戏编辑器（v1 世界设定 + 人物设定） ================= */
+.ge-pane { padding: 0; overflow: hidden; }
+.ge-shell { display: grid; grid-template-columns: 196px minmax(0, 1fr); height: 100%; }
+.ge-side { display: flex; flex-direction: column; gap: 10px; padding: 18px 10px 14px; background: var(--panel); border-right: 1px solid var(--border); min-height: 0; }
+.ge-side-head { padding: 0 8px 10px; border-bottom: 1px solid var(--border); }
+.ge-side-title { font-size: 16px; font-weight: 700; letter-spacing: .5px; }
+.ge-side-sub { font-size: 11px; color: var(--muted); margin-top: 2px; }
+.ge-nav { display: flex; flex-direction: column; gap: 4px; }
+.ge-nav-btn { display: flex; align-items: center; justify-content: space-between; width: 100%; padding: 10px 10px; border: 1px solid transparent; border-left: 3px solid transparent; border-radius: 6px; background: transparent; color: var(--muted); font-size: 13px; text-align: left; cursor: pointer; }
+.ge-nav-btn em { font-style: normal; font-size: 10px; opacity: .6; }
+.ge-nav-btn:hover { background: var(--panel2); color: var(--text); }
+.ge-nav-btn.active { background: var(--panel2); color: var(--text); border-left-color: var(--accent); }
+.ge-side-spacer { flex: 1; }
+.ge-dirbox { display: flex; flex-direction: column; gap: 6px; padding: 10px; border: 1px solid var(--border); border-radius: 8px; background: var(--panel2); }
+.ge-dir-label { font-size: 11px; color: var(--muted); }
+.ge-dir-path { font-size: 11.5px; line-height: 1.45; word-break: break-all; color: var(--text); }
+.ge-pick-btn, .ge-reload-btn { width: 100%; }
+.ge-side-status { padding: 0 4px; font-size: 11.5px; color: var(--muted); }
+.ge-side-status.ok { color: var(--green); }
+.ge-side-status.warn { color: var(--yellow); }
+
+.ge-main { min-width: 0; overflow-y: auto; padding: 20px 24px 30px; }
+.ge-main-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; margin-bottom: 4px; }
+.ge-title { font-size: 24px; font-weight: 700; letter-spacing: .5px; color: var(--text); }
+.ge-subtitle { margin-top: 4px; font-size: 12px; color: var(--muted); }
+.ge-count { padding-top: 4px; font-size: 12px; color: var(--muted); white-space: nowrap; }
+.ge-detail-line { margin: 0 0 10px; font-size: 11px; color: var(--muted); }
+.ge-pane-body { min-height: 0; }
+
+.ge-toolbar { display: flex; align-items: center; gap: 8px; margin: 8px 0 12px; }
+.ge-toolbar.compact { margin: 6px 0 8px; }
+.ge-search { flex: 1; min-width: 160px; height: 36px; padding: 0 12px; border: 1px solid var(--border); border-radius: 6px; background: var(--bg); color: var(--text); font-size: 13px; }
+.ge-search:focus, .ge-select:focus, .ge-textarea:focus { outline: none; border-color: var(--accent); }
+.ge-only { font-size: 12px; color: var(--muted); white-space: nowrap; }
+
+.ge-card-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(168px, 1fr)); gap: 12px; }
+.ge-npc-card { background: var(--panel2); border: 1px solid var(--border); border-radius: 8px; overflow: hidden; cursor: pointer; transition: border-color .15s ease, transform .15s ease; }
+.ge-npc-card:hover { border-color: var(--accent); transform: translateY(-1px); }
+.ge-npc-card.is-custom { border-color: var(--yellow); }
+.ge-npc-cover { height: 108px; display: flex; align-items: center; justify-content: center; font-size: 42px; font-weight: 700; color: #b7a78e; background: linear-gradient(150deg, #2d2a24, #3a3a34); }
+.ge-npc-meta { padding: 9px 10px 10px; }
+.ge-npc-name { display: flex; align-items: center; gap: 5px; flex-wrap: wrap; font-size: 14px; font-weight: 700; }
+.ge-npc-sub { margin-top: 2px; font-size: 11.5px; color: var(--muted); }
+.ge-badge { display: inline-block; border: 1px solid var(--border); border-radius: 4px; padding: 0 5px; font-size: 10px; line-height: 1.6; color: var(--muted); white-space: nowrap; }
+.ge-badge.custom { color: var(--yellow); border-color: #6a5a28; background: #2a2619; }
+.ge-pager { display: flex; align-items: center; justify-content: center; gap: 10px; margin-top: 12px; }
+.ge-page-num { font-size: 12px; color: var(--muted); }
+
+.ge-detail { display: block; }
+.ge-detail-wrap { display: grid; grid-template-columns: 220px minmax(0, 1fr); gap: 18px; align-items: start; }
+.ge-detail-side { max-height: calc(100vh - 230px); overflow-y: auto; padding: 8px; border: 1px solid var(--border); border-radius: 8px; background: var(--panel); }
+.ge-detail-side-title, .ge-detail-side-foot { padding: 4px 2px; font-size: 11px; color: var(--muted); }
+.ge-mini { display: flex; align-items: center; gap: 6px; padding: 5px 4px; border-left: 2px solid transparent; border-radius: 5px; cursor: pointer; font-size: 12px; }
+.ge-mini:hover { background: var(--panel2); }
+.ge-mini.active { background: var(--panel2); border-left-color: var(--accent); }
+.ge-mini-ava { flex: none; width: 24px; height: 24px; display: grid; place-items: center; border-radius: 4px; background: var(--panel2); color: var(--muted); font-size: 12px; }
+.ge-mini-name { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ge-detail-body { min-width: 0; }
+.ge-detail-head { display: flex; align-items: center; gap: 12px; padding-bottom: 10px; border-bottom: 1px solid var(--border); }
+.ge-detail-ava { flex: none; width: 54px; height: 54px; display: grid; place-items: center; border-radius: 50%; background: linear-gradient(150deg, #2d2a24, #3a3a34); color: #b7a78e; font-size: 24px; font-weight: 700; }
+.ge-detail-name { font-size: 22px; font-weight: 700; }
+.ge-detail-sub { margin-top: 2px; font-size: 12px; color: var(--muted); }
+.ge-detail-tags { margin-left: auto; display: flex; gap: 4px; flex-wrap: wrap; }
+.ge-detail-note, .ge-field-hint { margin: 8px 0; font-size: 11.5px; line-height: 1.6; color: var(--muted); }
+.ge-back { display: inline-block; margin-bottom: 8px; }
+.ge-selectrow { display: flex; gap: 8px; margin: 12px 0 4px; }
+.ge-select { flex: 1; height: 34px; padding: 0 8px; border: 1px solid var(--border); border-radius: 6px; background: var(--panel2); color: var(--text); font-size: 13px; }
+.ge-select-static { display: flex; align-items: center; }
+.ge-lang-select { flex: 0 0 130px; }
+.ge-field-title { font-size: 15px; font-weight: 600; }
+.ge-textarea { width: 100%; min-height: 300px; resize: vertical; padding: 12px 14px; border: 1px solid var(--border); border-radius: 6px; background: var(--bg); color: var(--text); font: 13.5px/1.8 "Microsoft YaHei UI", "Microsoft YaHei", system-ui, sans-serif; }
+.ge-edit-meta { display: flex; justify-content: space-between; margin-top: 4px; font-size: 11px; color: var(--muted); }
+.ge-edit-links { display: flex; align-items: center; gap: 14px; margin: 8px 0; }
+.ge-linkbtn { padding: 0; border: none; background: none; color: var(--accent); font-size: 12px; cursor: pointer; }
+.ge-linkbtn:hover { text-decoration: underline; }
+.ge-orig-toggle { font-size: 12px; color: var(--muted); }
+.ge-orig-box { margin: 6px 0 10px; padding: 10px 12px; border: 1px solid var(--border); border-radius: 6px; background: var(--panel2); color: var(--muted); white-space: pre-wrap; word-break: break-word; font: 12px/1.7 "Microsoft YaHei UI", "Microsoft YaHei", system-ui, sans-serif; }
+.ge-footer-actions { display: flex; align-items: center; justify-content: flex-end; gap: 10px; margin-top: 10px; padding-top: 12px; border-top: 1px solid var(--border); }
+.ge-bool-edit { display: flex; align-items: center; gap: 8px; padding: 14px 12px; border: 1px solid var(--border); border-radius: 6px; background: var(--panel2); }
+.ge-over { color: var(--red); }
+
+.ge-world-layout { display: grid; grid-template-columns: 300px minmax(0, 1fr); gap: 16px; align-items: start; }
+.ge-world-listbox { min-width: 0; }
+.ge-world-list { display: flex; flex-direction: column; gap: 3px; max-height: 540px; overflow-y: auto; padding: 4px; border: 1px solid var(--border); border-radius: 6px; background: var(--panel); }
+.ge-world-item { display: flex; align-items: center; justify-content: space-between; gap: 4px; padding: 7px 8px; border-radius: 5px; color: var(--text); font-size: 12px; cursor: pointer; }
+.ge-world-item:hover { background: var(--panel2); }
+.ge-world-item.is-custom { border-left: 2px solid var(--yellow); }
+.ge-world-editor { min-width: 0; }
+.ge-timeout-card { margin-top: 16px; padding: 12px 14px; border: 1px solid var(--border); border-radius: 8px; background: var(--panel); }
+.ge-timeout-label { display: flex; align-items: center; gap: 8px; font-size: 12px; color: var(--muted); }
+.ge-timeout-label input { width: 86px; }
+@media (max-width: 980px) {
+  .ge-shell { grid-template-columns: 1fr; }
+  .ge-side { flex-direction: row; flex-wrap: wrap; border-right: 0; border-bottom: 1px solid var(--border); }
+  .ge-side-spacer { display: none; }
+  .ge-detail-wrap, .ge-world-layout { grid-template-columns: 1fr; }
+}
+
+.ge-setting-card { max-width: 760px; padding: 22px; border: 1px solid var(--border); border-radius: 10px; background: var(--panel); }
+.ge-setting-card h3 { font-size: 18px; margin-bottom: 8px; }
+.ge-setting-desc { max-width: 640px; margin-bottom: 14px; color: var(--muted); font-size: 13px; line-height: 1.8; }
+.ge-dir-path-wide { padding: 12px 14px; border: 1px solid var(--border); border-radius: 6px; background: var(--panel2); font-size: 14px; }
+.ge-setting-actions { display: flex; align-items: center; gap: 10px; margin-top: 12px; }
+.ge-npc-cover { position: relative; overflow: hidden; }
+.ge-npc-cover img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.ge-npc-cover span { position: relative; z-index: 0; }
+.ge-detail-ava { position: relative; overflow: hidden; }
+.ge-detail-ava img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; border-radius: 50%; }
+.ge-detail-ava span { position: relative; z-index: 0; }
+.ge-world-main { min-width: 0; display: flex; flex-direction: column; gap: 1px; }
+.ge-world-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ge-world-key { font-size: 10px; color: var(--muted); opacity: .75; }

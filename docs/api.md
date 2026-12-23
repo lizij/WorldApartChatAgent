@@ -20,6 +20,7 @@
 - `GET /api/tts/audio/:rid?mode=all|dialogue&auto=1&slug=<slug>`：按日志 `rid` 朗读该条 NPC 回复，返回 `audio/wav`。只接受 **NPC 对话**的详情（其它记录返 400 `not_npc_reply`）；`mode` 省略时用配置 `readMode`；`auto=1` 时该 NPC 已静音则返 **204**（手动播放不带 `auto`，不受任何静音开关影响）；详情过期返 404 `detail_not_found`；无文字可读返 400 `empty_text`/`not_plain_text`
 - `POST /api/tts/preview`：试听，`{text?, engine?, gender, voice?, rate?, pitch?}` → `audio/wav`。`engine=kokoro` 时 `voice` 是 Kokoro 音色名（`zf_xiaoxiao` 等），否则是系统语音名；`text` 缺省用内置示例句，上限受 `tts.maxChars` 约束
 - `PUT /api/npcs/:slug/voice`：保存逐 NPC 语音设置 `{enabled, gender:'auto'|'male'|'female', rate, pitch, voice}`（`rate`/`pitch` 传 `null` 表示跟随全局；`voice` 是 Kokoro 音色名，只接受清单内的值，否则 400）；全默认值时不落盘，删除 `voice.json`
+- 游戏编辑器 v1（管理页第 6 个 tab「游戏编辑器」；v1 = 人物设定 + 世界设定）：`GET /api/game-editor/status`（catalog 计数/指纹、补丁计数与 `patch.signature`、timeout）、`PUT /api/game-editor/config` `{gameRoot}`、`GET /api/game-editor/npcs?q=&page=&pageSize=&onlyChanged=`（条目含 `hasPortrait`）、`GET /api/game-editor/npcs/:id`（逐字段 `base/saved/isCustom`，含 `portrait`）、`GET /api/game-editor/portrait/:id`（人物头像 PNG，无头像 404）、`GET /api/game-editor/world?q=`（条目含 `label` 中文名）、`GET /api/game-editor/world/:key`（含 `label`）、`POST /api/game-editor/save`（`{changes, expectedSignature?, dryRun?}`，写前备份，写 `local.ai-timeout` 表补丁）、`GET /api/game-editor/backups`
 - 游戏侧：`POST /v1/chat/completions`、`GET /v1/models`（需 API Key）；`GET /health` 免鉴权
 
 日志记录包含：类型、slug、sessionId、玩家发言摘要、回复预览、首字节/内容首字/总耗时、
