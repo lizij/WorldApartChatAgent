@@ -36,6 +36,8 @@
   与非流式的 `reply_not_json` 区分；另有 `rewrite_skipped:mixed_fact_module`：某条消息把事实块
   与 `## 设定` 混在一起，已整条透传（该设定本轮不会被改写）。
 - `notes` 的 `reply_wrapped_json`：非流式纯文本回复已按当轮模板包成 JSON（中性提示，不标红）。
+- `warnings` 的 `style_bracket_moved`：非流式回复以括号动作开头，已把括号段挪到台词末尾（避开游戏
+  `StyleCorrection` 的自动重答）；`style_bracket_leading_stream`：流式已发出无法回改，只记账。
 
 语音朗读（`kind:"tts"`）字段：`slug` / `mode`（`all`/`dialogue`）/ `chars` / `voice` /
 `gender` / `auto` / `synthMs` / `cached` / `bytes` / `action`（`preview` 表示试听）/

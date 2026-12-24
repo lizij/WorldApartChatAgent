@@ -1708,6 +1708,10 @@ function warningLabel(w) {
       return '模型没按 JSON 格式回复，流式已原样发出，游戏可能显示异常';
     case 'reply_repaired':
       return '回复里的 JSON 有瑕疵，已自动修复';
+    case 'style_bracket_moved':
+      return '回复以括号动作开头，会被游戏判为括号旁白并重答，已把括号段挪到台词后';
+    case 'style_bracket_leading_stream':
+      return '流式回复以括号动作开头（已发出，无法回改），可能被游戏判为括号旁白重答';
     case 'reply_wrapped_json':
       return '已按模板补全 JSON';
     default:

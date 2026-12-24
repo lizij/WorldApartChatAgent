@@ -114,3 +114,45 @@ export function repairNpcReplyText(text, system = '') {
   }
   return null;
 }
+
+/**
+ * 2026-12 游戏更新的 NpcModel.StyleCorrection：content 若以 1~40 字的括号段开头
+ * （正则 `^\s*[（(][^）)]{1,40}[）)]`），会被判成「括号旁白」并自动追加一次纠正请求
+ * （日志里是一条「（系统提示，不是玩家发言）…」的假 user）。这里把开头连续的括号段
+ * 挪到正文末尾：描写文字一字不丢，但不再命中那条正则（正则只锚 content 开头）。
+ */
+const LEADING_BRACKET_RE = /^\s*[（(][^）)]{1,40}[）)]/;
+
+/** content 是否以会被游戏 StyleCorrection 命中的括号段开头。 */
+export function hasLeadingBracketContent(content) {
+  return typeof content === 'string' && LEADING_BRACKET_RE.test(content);
+}
+
+/**
+ * 把 content 开头连续的括号段挪到末尾，返回新的回复 JSON 文本；无需改动/无法解析返回 null。
+ * 只改 `content` 字符串，其它字段原样保留。
+ */
+export function relocateLeadingBracketReply(text) {
+  let obj;
+  try {
+    obj = JSON.parse(text);
+  } catch {
+    return null;
+  }
+  if (!obj || typeof obj.content !== 'string') return null;
+  let rest = obj.content;
+  const blocks = [];
+  for (;;) {
+    const m = LEADING_BRACKET_RE.exec(rest);
+    if (!m) break;
+    blocks.push(m[0]);
+    rest = rest.slice(m[0].length);
+  }
+  if (!blocks.length) return null;
+  if (!rest.trim()) return null; // 整段只有括号：挪了仍是括号开头，交给上游原样回退
+  // 原样拼回（包括原本的空白），只把前缀挪到末尾：字符不增不减。
+  const next = rest + blocks.join('');
+  if (next === obj.content) return null;
+  obj.content = next;
+  return JSON.stringify(obj);
+}

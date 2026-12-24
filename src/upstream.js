@@ -158,7 +158,8 @@ function createSseCapture() {
  * @param {object} options
  * @param {object} [options.injector] 共演台词注入器（ContentInjector）：有它时启用流内改写，其余情况逐字节直通
  * @param {'head'|'tail'} [options.injectorMode]
- * @returns {Promise<{status:number, ok:boolean, isStream:boolean, assistantText:string, reasoningText:string, usage:object|null, reasoningTruncated:boolean, ttftMs:number, reasoningTtftMs:number, contentTtftMs:number, durationMs:number, injected:boolean}>}
+ * @param {Function} [options.styleRelocate] 非流式：把 content 开头括号旁白挪到末尾（返回新 JSON 文本或 null）
+ * @returns {Promise<{status:number, ok:boolean, isStream:boolean, assistantText:string, reasoningText:string, usage:object|null, reasoningTruncated:boolean, ttftMs:number, reasoningTtftMs:number, contentTtftMs:number, durationMs:number, injected:boolean, repaired:boolean, styleMoved:boolean}>}
  */
 export async function forwardUpstream(
   body,
@@ -173,6 +174,7 @@ export async function forwardUpstream(
     filterAssistantText = null,
     wrapPlainContent = null,
     repairReply = null,
+    styleRelocate = null,
   } = {},
 ) {
   const up = config.upstream;
@@ -244,6 +246,7 @@ export async function forwardUpstream(
     let headersFlushed = !delayHeaders;
     let injected = false;
     let repaired = false;
+    let styleMoved = false;
     const markFirst = () => {
       if (ttftMs == null) {
         ttftMs = Date.now() - started;
@@ -337,6 +340,15 @@ export async function forwardUpstream(
           const wrapped = wrapPlainContent(content);
           if (typeof wrapped === 'string' && wrapped) content = wrapped;
         }
+        // 非流式：把 content 开头的括号旁白挪到末尾，避开游戏 StyleCorrection 的
+        // `^\s*[（(][^）)]{1,40}[）)]` 自动重答（只改位置，不改字）。
+        if (typeof styleRelocate === 'function') {
+          const relocated = styleRelocate(content);
+          if (typeof relocated === 'string' && relocated && relocated !== content) {
+            content = relocated;
+            styleMoved = true;
+          }
+        }
         msg.content = content;
         out = JSON.stringify(parsed);
       }
@@ -370,6 +382,7 @@ export async function forwardUpstream(
       durationMs: Date.now() - started,
       injected,
       repaired,
+      styleMoved,
     };
   } catch (err) {
     if (idleTimer) clearTimeout(idleTimer);

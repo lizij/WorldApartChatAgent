@@ -352,6 +352,13 @@ data/  或  data_test/
   `promptLabels.js` 给 233 个世界设定模板中文名（旧 23 沿用旧 exe，新 210 按内容起名，列表不再露 key）；
   新增「游戏设置」tab 放游戏目录选择（原左下 ge-dirbox 移入右主区），全页去掉 catalog 指纹/字段等术语；
   修 `bundleCache` 按头像路径缓存导致每张 1.35s 的慢加载（改按 bundle 缓存 → 12–15ms/张）。
+- 0.21.3：**兼容 2026-12 游戏的 `StyleCorrection` 括号旁白判定**。`NpcModel.StyleCorrection` 用
+  `^\s*[（(][^）)]{1,40}[）)]` 判 `content` 以括号开头 → 自动追加「（系统提示，不是玩家发言）…」重答。
+  ① 非流式确定性兜底：`replyRepair.relocateLeadingBracketReply` 把 content 开头连续的括号段挪到正文末尾
+  （只换位置不改字），`warnings: style_bracket_moved`；流式回不去只记 `style_bracket_leading_stream`。
+  ② requestRewrite 提示词补「`content 只写说出口的台词，不写括号旁白…` 与外置设定括号描写冲突」的
+  典型删改例句，`CACHE_VERSION` 2→3。模块级 18 项 + 假上游端到端 2 轮全过。
+  已出包：`releases/WorldApartNpcAgent-0.21.3-win-portable.exe`（100,087,765 B，2026-12-25）。
 
 > 逐条验证证据、修过的缺陷与排障手册见 [docs/verification-log.md](docs/verification-log.md)。
 

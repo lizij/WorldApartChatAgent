@@ -40,7 +40,11 @@ import { MemoryRewriter } from './memory/rewriter.js';
 import { RequestRewriter, wrapPlainReply } from './requestRewrite.js';
 import { IdleFlusher } from './memory/idleFlusher.js';
 import { forwardUpstream, messageText, sendJsonError, tokenUsage } from './upstream.js';
-import { repairNpcReplyText } from './replyRepair.js';
+import {
+  repairNpcReplyText,
+  relocateLeadingBracketReply,
+  hasLeadingBracketContent,
+} from './replyRepair.js';
 import { KeyedQueue } from './locks.js';
 import { planCast } from './cast/plan.js';
 import { buildActorMessages, callActor, sanitizeActorText } from './cast/actor.js';
@@ -2274,6 +2278,8 @@ export function createServer({ config, logger, getPortFallback = null }) {
         wrapPlainContent,
         // 传入当轮 system：截断回复也能按 `## 输出格式` 模板补齐字段，而不是只留 content。
         repairReply: (text) => repairNpcReplyText(text, info.system),
+        // 非流式：把 content 开头括号旁白挪走，避开 2026-12 游戏 StyleCorrection 的自动重答。
+        styleRelocate: relocateLeadingBracketReply,
       });
     } catch (err) {
       detail.error = err?.message || String(err);
@@ -2345,6 +2351,12 @@ export function createServer({ config, logger, getPortFallback = null }) {
     }
     // 模型违约（双层 JSON / content 内裸引号 / 截断）已由本地修复
     if (result.repaired) warnings.push('reply_repaired');
+    // 非流式已把开头括号旁白挪到末尾（避开游戏 StyleCorrection 自动重答）
+    if (result.styleMoved) warnings.push('style_bracket_moved');
+    // 流式已经逐字节发出、改不了：只剩记账提示
+    else if (result.isStream && hasLeadingBracketContent(parsedA.content)) {
+      warnings.push('style_bracket_leading_stream');
+    }
 
     const tokens = tokenUsage({
       usage: result.usage,

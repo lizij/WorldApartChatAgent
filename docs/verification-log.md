@@ -786,3 +786,22 @@
     上传成功（ManifestID `1137642320087135056`，`Upload finished : OK`，visibility public，
     `file_size 267,075,760`）。详细描述 3605 字符 / 7326 字节（<7800 安全线）。Steam Web API 复查：
     description 含 v0.21.2 与「游戏编辑器」、无旧的 v0.20.0。内容包 254.7 MB（含预置 tts-engines）。
+
+- **游戏 2026-12 StyleCorrection 括号旁白兼容（2026-12-24，0.21.3）**：12-24 两轮（seq 7→9、13→14）出现
+  「（系统提示，不是玩家发言）…」的二次请求。从 `global-metadata.dat` 解出 `NpcModel.StyleCorrection`
+  用正则 `^\s*[（(][^）)]{1,40}[）)]` 匹配 `content` 开头（34/39 字命中），命中就追加
+  「只留下人物对眼前人说的口语，去掉动作旁白…」重答。程序侧两条：
+  ① `replyRepair.js` 新增 `relocateLeadingBracketReply`：非流式在 `forwardUpstream` 出口把 content 开头
+  连续的括号段挪到正文末尾（只换位置、不改字，JSON 其它字段不动），记 `warnings: style_bracket_moved`；
+  流式回不去只记 `style_bracket_leading_stream`；`public/app.js` 补对应中文 warningLabel。
+  ② `requestRewrite.js` 的 SYSTEM_PROMPT 增「`content 只写说出口的台词，不写括号旁白…` 与外置设定
+  『括号描写』冲突时删改」的典型例句，`CACHE_VERSION` 2→3。
+  **验证**：模块级 18 项全过（seq7/seq13 原样本改后不再命中、多段开头括号、半角括号、41 字不命中、
+  非开头不动、非法 JSON 返回 null 等）；假上游端到端 2 轮（stream:false）全过：响应 content 变为
+  「台词…（括号段）」（原字符不增不减），日志两条 `warnings:["style_bracket_moved"]`；`RequestRewriter` 假上游抓包
+  确认 SYSTEM_PROMPT 含新典型例句；`node --check` 全过、`npm run build:backend` 390.7kb。
+  **复核补修**：初版用 trim 会丢首尾空白 → 改为原文精确搬运（字符不增不减，复跑 18 项全过）；
+  `package-lock.json` 的 version 0.6.3→0.21.3。
+  **0.21.3 出包（2026-12-25）**：`releases/WorldApartNpcAgent-0.21.3-win-portable.exe`（100,087,765 B，
+  FileVersion/ProductVersion 0.21.3，SHA-256 DF796E10…FDF10）；data/data_test 恢复补回 0 个缺失、
+  保留 463/11 个运行期写入，校验通过；releases/tts-engines 已就绪跳过复制。
