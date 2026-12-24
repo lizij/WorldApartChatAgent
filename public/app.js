@@ -1709,7 +1709,7 @@ function warningLabel(w) {
     case 'reply_repaired':
       return '回复里的 JSON 有瑕疵，已自动修复';
     case 'style_bracket_moved':
-      return '回复以括号动作开头，会被游戏判为括号旁白并重答，已把括号段挪到台词后';
+      return '回复开头是括号动作，已自动把括号段挪到台词后（避免被游戏判为括号旁白并重答）';
     case 'style_bracket_leading_stream':
       return '流式回复以括号动作开头（已发出，无法回改），可能被游戏判为括号旁白重答';
     case 'reply_wrapped_json':

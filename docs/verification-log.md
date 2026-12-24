@@ -829,3 +829,5 @@
   · **0.22.0 出包（2026-12-25）**：`releases/WorldApartNpcAgent-0.22.0-win-portable.exe`（100,088,719 B，
     FileVersion/ProductVersion 0.22.0，SHA-256 75171ADCA67BF1A3C1C8CB98C7497C15D987D04420EC7C61B510665BE981FD17）；
     data/data_test 恢复补回 0 个缺失、保留 477/11 个运行期写入，校验通过；releases/tts-engines 已就绪跳过复制。
+
+- **0.22.1（2026-12-25）**：澄清 `style_bracket_moved` 的 warning 中文文案 →「回复开头是括号动作，已自动把括号段挪到台词后（避免被游戏判为括号旁白并重答）」。原句易被读成“还被游戏判了”。复核 12-25 日志：6 条 `style_bracket_moved` 之后都没有 `只留下人物…` 的 StyleCorrection 纠正（唯一 seq 32 是赠礼纠正），修复有效；`node --check public/app.js` 通过。

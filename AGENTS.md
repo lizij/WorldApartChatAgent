@@ -370,6 +370,8 @@ data/  或  data_test/
   [docs/ui-polish.md](docs/ui-polish.md)）。方案与 4 轮复核见 [docs/thinking-effort.md](docs/thinking-effort.md)、
   [docs/ui-polish.md](docs/ui-polish.md)。
   已出包：`releases/WorldApartNpcAgent-0.22.0-win-portable.exe`（100,088,719 B，2026-12-25）。
+- 0.22.1：澄清 `style_bracket_moved` 的 warning 中文文案（避免被读成“游戏又判了”）；0.22.0 的
+  StyleCorrection 修复已由 12-25 日志复核有效。
 
 > 逐条验证证据、修过的缺陷与排障手册见 [docs/verification-log.md](docs/verification-log.md)。
 
