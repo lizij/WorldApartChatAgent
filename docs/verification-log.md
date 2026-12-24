@@ -805,3 +805,27 @@
   **0.21.3 出包（2026-12-25）**：`releases/WorldApartNpcAgent-0.21.3-win-portable.exe`（100,087,765 B，
   FileVersion/ProductVersion 0.21.3，SHA-256 DF796E10…FDF10）；data/data_test 恢复补回 0 个缺失、
   保留 463/11 个运行期写入，校验通过；releases/tts-engines 已就绪跳过复制。
+
+- **思考强度设置 + 管理页排版/文案优化（2026-12-25，0.22.0）**：
+  · **思考强度**：`upstream.disableThinking` 下线（默认值、`/api/status`、`/api/config`、管理页控件全删；
+    旧 config 在 `ConfigStore` 构造时删键，**不映射**任何档位）。新增 `upstream.reasoningEffort` =
+    `auto`（默认）/ `low` / `high` / `max`；`prepareUpstreamBody(body, cfg, {applyEffort})` 只在 NPC 分支
+    （`info.type==='npc'`）且 `thinking` / `reasoning_effort` 都是 null 时写顶层 `reasoning_effort`；
+    compressor/probe 不注入；调用方自带一律不覆盖。`requestMeta` 记 `reasoning_effort`，详情显示「思考强度」。
+  · **自测**：`npm run test:thinking-effort`（`scripts/test-thinking-effort.mjs`，临时 WFC_HOME）
+    **16 项 PASS**：auto 无字段 / low、high、max 三档 / applyEffort 门（compressor、probe 不注入）/
+    调用方 thinking 或 reasoning_effort 优先 / null 视为未设 / 旧键迁移（true→auto，不映射）/
+    非法值 400 / 假上游端到端确认 NPC 拿到 reasoning_effort=low。
+  · **排版与文案**：设计 token（`--fs-*` / `--sp-*` / `--r-*`）+ `:focus-visible` + 5 个主 tab 的 `.pane-head`
+    页头；`.card h2` 14→16；记忆页 checkbox 从乱 grid 拆进 `.checks`；`.hint` max-width 78ch；`.log-card` /
+    `.npc-grid` 高度改 `calc(100% - 60px)` 抵页头；日志 `server` 类「服务异常」→「程序」且不再印「状态码：started」；
+    NPC lastSeen=0「还未对话」；编辑器标题「游戏目录」+ 文案不自指；favicon 改 data:（去 404）；若干
+    `system` / `stream_options.include_usage` / `thinking:disabled` 白话化（详见 docs/ui-polish.md）。
+  · **验证**：`node --check` 全过；`npm run build:backend` 400,725 B（391.3kb）；`npm run test:game-editor`
+    13 项 PASS 无回归；浏览器 6 tab 1064×850：无横向滚动，overview/editor 无纵向溢出，logs/npcs 调平 738/738，
+    `link[rel=icon]` 生效（favicon 资源请求 0）；`/api/status` version 0.22.0；`upstream.reasoningEffort:auto`。
+  · 方案文档 `docs/ui-polish.md` / `docs/thinking-effort.md` 各 4 轮复核后实施；版本
+    `package.json` / `package-lock.json` 0.21.3→0.22.0（MINOR）。
+  · **0.22.0 出包（2026-12-25）**：`releases/WorldApartNpcAgent-0.22.0-win-portable.exe`（100,088,719 B，
+    FileVersion/ProductVersion 0.22.0，SHA-256 75171ADCA67BF1A3C1C8CB98C7497C15D987D04420EC7C61B510665BE981FD17）；
+    data/data_test 恢复补回 0 个缺失、保留 477/11 个运行期写入，校验通过；releases/tts-engines 已就绪跳过复制。

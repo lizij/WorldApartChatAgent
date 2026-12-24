@@ -36,7 +36,7 @@ const CACHE_MODE_OPTIONS = [
   {
     value: 'exact',
     label: '模块指纹缓存',
-    desc: '按单个 system 模块建指纹（模块原文 + 外置设定/记忆 + 模型参数 + 上游地址）：只有变化的模块才送去重写，其余复用上次已校验的草稿；全部命中时本轮不调用上游。全局 LRU 默认 1000 条。',
+    desc: '同一段设定没变就直接复用上次结果，只重写改过的段；全部命中时本轮不调用上游。',
   },
 ];
 
@@ -70,7 +70,7 @@ function renderMemoryLimitHint(c) {
     el.className = 'hint warn';
     return;
   }
-  el.textContent = `当前：记忆上限 ${configured} 字，注入预算 ${inject} 字（须 ≥ 上限，否则写得进、注入不到）。`;
+  el.textContent = `记忆最多 ${configured} 字，注入上限 ${inject} 字。`;
   el.className = 'hint';
 }
 
@@ -138,7 +138,7 @@ async function loadConfig() {
   $('#upModel').value = c.upstream.model || '';
   $('#upApiKey').value = '';
   $('#upApiKey').placeholder = c.upstream.apiKeySet ? '已设置（' + c.upstream.apiKey + '），留空不修改' : '未设置，请填写';
-  $('#upDisableThinking').checked = !!c.upstream.disableThinking;
+  $('#upReasoningEffort').value = c.upstream.reasoningEffort || 'auto';
   $('#upIncludeUsage').checked = !!c.upstream.includeUsage;
   $('#upConnectTimeout').value = c.upstream.connectTimeoutMs ?? 15000;
   $('#upRequestTimeout').value = c.upstream.requestTimeoutMs ?? 300000;
@@ -195,7 +195,7 @@ $('#saveUpstream').addEventListener('click', async () => {
     upstream: {
       baseUrl: $('#upBaseUrl').value.trim(),
       model: $('#upModel').value.trim(),
-      disableThinking: $('#upDisableThinking').checked,
+      reasoningEffort: $('#upReasoningEffort').value,
       includeUsage: $('#upIncludeUsage').checked,
       connectTimeoutMs: Number($('#upConnectTimeout').value) || 15000,
       requestTimeoutMs: Number($('#upRequestTimeout').value) || 300000,
@@ -1042,7 +1042,7 @@ function geActivateSub(tab) {
   if (wp) wp.hidden = tab !== 'world';
   if (sp) sp.hidden = tab !== 'settings';
   const title = $('#geTitle');
-  if (title) title.textContent = tab === 'world' ? '世界设定' : tab === 'settings' ? '游戏设置' : '人物设定';
+  if (title) title.textContent = tab === 'world' ? '世界设定' : tab === 'settings' ? '游戏目录' : '人物设定';
   geUpdateStat();
   if (tab === 'world' && !geState.worldList.length) geLoadWorldList().catch(() => {});
 }
@@ -1063,9 +1063,9 @@ async function geLoadStatus() {
   const de = $('#geStatusDetail');
   const side = $('#geSideStatus');
   if (!el) return s;
-  if (!s.gameRoot) el.textContent = '还没有选择游戏目录。请到「游戏设置」选择 WorldApart.exe 所在的文件夹。';
-  else if (!s.gameRootValid) el.textContent = '这个文件夹里没有找到游戏数据，请到「游戏设置」重新选择。';
-  else if (s.catalogError) el.textContent = '读取游戏数据失败，请到「游戏设置」重新选择游戏目录。';
+  if (!s.gameRoot) el.textContent = '还没有选择游戏目录。请选择 WorldApart.exe 所在的文件夹。';
+  else if (!s.gameRootValid) el.textContent = '这个文件夹里没有找到游戏数据，请重新选择。';
+  else if (s.catalogError) el.textContent = '读取游戏数据失败，请重新选择游戏目录。';
   else el.textContent = `已连接 · 共 ${s.catalog.counts.npcs} 位人物 · ${s.catalog.counts.prompts} 个世界模板 · 已修改 ${s.patch.customNpcs} 位人物 / ${s.patch.customWorlds} 个世界模板`;
   if (de) de.textContent = s.catalog ? '修改会另存到本工具自己的设置里，不会改动游戏文件。' : '';
   if (side) { side.textContent = s.catalog ? '已连接' : (s.gameRoot ? '目录无效' : '未连接'); side.className = 'ge-side-status ' + (s.catalog ? 'ok' : 'warn'); }
@@ -1538,7 +1538,7 @@ const KIND_LABELS = {
   config: '配置变更',
   memory_write: '记忆落盘',
   auth: '鉴权失败',
-  server: '服务异常',
+  server: '程序',
   tts: '语音朗读',
 };
 
@@ -1773,13 +1773,15 @@ function originLabel(origin) {
 
 function renderDetail(d) {
   const req = d.request || {};
+  const effortLabel = { low: '低', high: '高', max: '最高' }[req.reasoning_effort] || req.reasoning_effort || '';
   const meta = [
     req.model ? `模型 ${req.model}` : '',
     req.stream ? '流式' : '非流式',
     req.messageCount != null ? `${req.messageCount} 条消息` : '',
     req.temperature != null ? `temperature ${req.temperature}` : '',
     req.max_tokens != null ? `max_tokens ${req.max_tokens}` : '',
-    req.thinking ? `thinking ${JSON.stringify(req.thinking)}` : 'thinking 默认',
+    effortLabel ? `思考强度 ${effortLabel}` : '',
+    req.thinking ? `thinking ${JSON.stringify(req.thinking)}` : '',
   ]
     .filter(Boolean)
     .join(' · ');
@@ -2143,10 +2145,10 @@ function renderLog(rec) {
   } else {
     const st = statusLabel(rec.status);
     const errCn = rec.error ? errorTextLabel(rec.error) : '';
-    body = `<div class="log-line">${esc(kindLabel(rec.kind))}${st ? ' · ' + esc(st) : ''}${
+    body = `<div class="log-line"${rec.status ? ` title="原始 status：${esc(rec.status)}"` : ''}>${esc(kindLabel(rec.kind))}${st ? ' · ' + esc(st) : ''}${
       errCn ? ` · <span class="warn">${esc(errCn)}</span>` : ''
     }</div>
-      <div class="log-meta">${rec.status ? `<span>状态码：${esc(rec.status)}</span>` : ''}${
+      <div class="log-meta">${
         rec.error ? `<span class="log-code">${esc(rec.error)}</span>` : ''
       }</div>`;
   }
@@ -2278,7 +2280,7 @@ async function loadNpcs() {
     const g = n.lastGame || {};
     div.innerHTML = `
       <div class="name">${esc(name)}${n.variants.length ? n.variants.map((v) => `<span class="tag">~${esc(v)}</span>`).join('') : ''}${n.promptChars ? '<span class="tag">个人提示词</span>' : ''}${n.castEnabled ? '<span class="tag">共演已启用</span>' : ''}${n.voiceEnabled === false ? '<span class="tag">已静音</span>' : ''}${(n.aliases || []).length ? '<span class="tag">别名 ' + n.aliases.length + '</span>' : ''}</div>
-      <div class="sub">${n.turns} 轮 · ${g.relation ? esc(g.relation) + ' · ' : ''}${g.scene ? esc(g.scene) : ''} · ${new Date(n.lastSeen).toLocaleString('zh-CN', { hour12: false })}</div>`;
+      <div class="sub">${n.turns} 轮${g.relation ? ' · ' + esc(g.relation) : ''}${g.scene ? ' · ' + esc(g.scene) : ''} · ${n.lastSeen ? new Date(n.lastSeen).toLocaleString('zh-CN', { hour12: false }) : '还未对话'}</div>`;
     div.addEventListener('click', () => {
       $$('.npc-item').forEach((x) => x.classList.remove('active'));
       div.classList.add('active');

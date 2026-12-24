@@ -1,6 +1,6 @@
 {
   "name": "worldapart-npc-agent",
-  "version": "0.21.3",
+  "version": "0.22.0",
   "private": true,
   "description": "《不问凡尘》外置 AI NPC 对话 Agent：OpenAI 兼容本地 Provider + 按 NPC 隔离的轻量级记忆层 + 桌面控制台",
   "type": "module",
@@ -11,7 +11,8 @@
     "build:backend": "node scripts/build-backend.mjs",
     "dev:desktop": "npm run build:backend && electron .",
     "dist:win": "node scripts/dist.mjs",
-    "test:game-editor": "node scripts/test-game-editor.mjs"
+    "test:game-editor": "node scripts/test-game-editor.mjs",
+    "test:thinking-effort": "node scripts/test-thinking-effort.mjs"
   },
   "engines": {
     "node": ">=20"

@@ -38,6 +38,7 @@
 - `notes` 的 `reply_wrapped_json`：非流式纯文本回复已按当轮模板包成 JSON（中性提示，不标红）。
 - `warnings` 的 `style_bracket_moved`：非流式回复以括号动作开头，已把括号段挪到台词末尾（避开游戏
   `StyleCorrection` 的自动重答）；`style_bracket_leading_stream`：流式已发出无法回改，只记账。
+- 请求详情 `request.reasoning_effort`（0.22.0 起）：本次发给上游的思考强度（`auto` 未发送时为 `null`）；`request.thinking` 仍保留。
 
 语音朗读（`kind:"tts"`）字段：`slug` / `mode`（`all`/`dialogue`）/ `chars` / `voice` /
 `gender` / `auto` / `synthMs` / `cached` / `bytes` / `action`（`preview` 表示试听）/

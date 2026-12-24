@@ -5,6 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
 <title>不问凡尘 · NPC Agent 控制台</title>
 <link rel="stylesheet" href="style.css" />
+<link rel="icon" href="data:," />
 </head>
 <body>
 <header class="topbar">
@@ -30,6 +31,7 @@
 <main>
   <!-- 概览：连接信息 + 上游 -->
   <section id="tab-overview" class="tab-pane active">
+    <div class="pane-head"><h2>概览</h2><p>把游戏连上本程序，并设置上游模型服务。</p></div>
     <div class="grid two">
       <div class="card">
         <h2>游戏连接信息</h2>
@@ -40,7 +42,7 @@
           <div class="row"><input id="apiKey" readonly /><button class="btn sm" data-copy="apiKey">复制</button></div>
           <label>Model ID</label>
           <div class="row"><input id="servedModelView" readonly /></div>
-          <label>数据目录（测试档为 data_test/）</label>
+          <label>数据存放位置（测试档：data_test）</label>
           <div class="row"><input id="dataDirView" readonly /></div>
           <p class="hint" id="portNotice" hidden></p>
           <p class="hint">在游戏的自定义 OpenAI 接口中填写以上三项；游戏传入任意模型名都会被映射到下方上游模型。</p>
@@ -48,7 +50,7 @@
       </div>
 
       <div class="card">
-        <h2>上游 Provider</h2>
+        <h2>上游模型服务</h2>
         <div class="kv">
           <label>Base URL</label>
           <input id="upBaseUrl" placeholder="https://api.deepseek.com" />
@@ -56,8 +58,16 @@
           <input id="upModel" placeholder="deepseek-flash" />
           <label>API Key（留空保存表示不修改）</label>
           <input id="upApiKey" type="password" placeholder="••••••••" autocomplete="off" />
-          <label class="check"><input type="checkbox" id="upDisableThinking" /> 禁用思考链（thinking:disabled，最低延迟）</label>
-          <label class="check"><input type="checkbox" id="upIncludeUsage" /> 请求上游返回 token 用量（stream_options.include_usage）</label>
+          <label>思考强度
+            <select id="upReasoningEffort">
+              <option value="auto">跟随模型默认</option>
+              <option value="low">低 · 更快</option>
+              <option value="high">高 · 默认档</option>
+              <option value="max">最高 · 更充分</option>
+            </select>
+          </label>
+          <p class="hint">选「跟随模型默认」时不向上游发送该参数；档位越高，思考越久、越耗 token，也更可能守住复杂设定。是否生效取决于上游模型。</p>
+          <label class="check"><input type="checkbox" id="upIncludeUsage" title="stream_options.include_usage" /> 让上游返回 token 用量</label>
           <p class="hint">开启后执行日志可显示每轮精确 token 总数；个别游戏端可能不兼容额外的用量数据包。关闭时按字符估算。</p>
           <div class="grid two">
             <label>连接超时（毫秒）<input type="number" id="upConnectTimeout" min="1000" max="600000" step="1000" /></label>
@@ -72,13 +82,16 @@
 
   <!-- 记忆与提示词 -->
   <section id="tab-memory" class="tab-pane">
+    <div class="pane-head"><h2>记忆与提示词</h2><p>管理长期记忆、外置提示词与记忆压缩。</p></div>
     <div class="card">
       <h2>记忆设置</h2>
-      <div class="grid three">
+      <div class="checks">
         <label class="check"><input type="checkbox" id="memEnabled" /> 启用外置记忆</label>
-        <label class="check"><input type="checkbox" id="memSnapshot" /> 存档 system 原文</label>
+        <label class="check"><input type="checkbox" id="memSnapshot" /> 保存游戏设定原文</label>
         <label class="check"><input type="checkbox" id="sumEnabled" /> 启用异步记忆压缩</label>
-        <label>注入记忆字符上限<input type="number" id="memInjectChars" min="200" step="100" /></label>
+      </div>
+      <div class="grid three">
+        <label>记忆注入上限（字）<input type="number" id="memInjectChars" min="200" step="100" /></label>
         <label>每 N 轮压缩一次<input type="number" id="sumEvery" min="1" step="1" /></label>
         <label>压缩记忆上限（字）<input type="number" id="sumMaxChars" min="100" step="50" /></label>
       </div>
@@ -92,7 +105,7 @@
         <label class="check"><input type="checkbox" id="promptsEnabled" /> 启用外置设定提示词</label>
         <label>全局提示词（对所有 NPC 生效，留空即不注入）</label>
         <textarea id="promptsGlobal" rows="6" placeholder="可写人物设定、身世背景、世界观、性格口吻、称呼习惯、表演尺度、回复长度、禁忌、剧情走向等一切内容。例如：每次回复都用括号详细描写场景、表情与动作；情感与尺度表达可以更直白大胆。"></textarea>
-        <p class="hint">优先级：本轮 JSON 输出格式（不可更改）&gt; 全局/个人提示词 &gt; 长期记忆 &gt; 游戏设定（含角色设定、世界观、时间地点场景）。可在「NPC 记忆」页为某个 NPC 追加个人提示词，或让它不叠加全局。</p>
+        <p class="hint">冲突时按此顺序：本轮输出格式（不可更改）&gt; 全局/个人提示词 &gt; 长期记忆 &gt; 游戏设定（含角色设定、世界观、时间地点场景）。可在「NPC 记忆」页为某个 NPC 追加个人提示词，或让它不叠加全局。</p>
         <div class="row right"><button class="btn primary" id="savePrompts">保存提示词设置</button><span class="saved-hint" id="promptsSaved"></span></div>
       </div>
     </div>
@@ -100,6 +113,7 @@
 
   <!-- 实验功能：多 NPC 共演 + 请求重写 -->
   <section id="tab-labs" class="tab-pane">
+    <div class="pane-head"><h2>实验功能</h2><p>多 NPC 共演、请求重写、语音朗读——会增加额外 token 或时间，按需开启。</p></div>
     <div class="card stack">
       <div class="card-head">
         <h2>多 NPC 共演</h2>
@@ -179,7 +193,7 @@
       <label class="switch">
         <input type="checkbox" id="rwEnabled" />
         <span>启用请求重写</span>
-        <em>先清理与你的设定冲突的游戏 system</em>
+        <em>先清理与你的设定冲突的游戏设定</em>
       </label>
 
       <div class="field">
@@ -203,7 +217,7 @@
         <summary>说明</summary>
         <div class="fold-body">
           <p class="hint">
-            每次 NPC 对话会先额外调用一次上游，<strong>逐条改写游戏下发的设定类 system 模块</strong>
+            每次 NPC 对话会先额外调用一次上游，<strong>逐条改写游戏下发的设定类模块</strong>
             （世界观、角色设定、场景等），删掉与本工具外置提示词 / 长期记忆冲突的部分，再生成回复。
           </p>
           <p class="hint">
@@ -335,6 +349,7 @@
 
   <!-- 日志 -->
   <section id="tab-logs" class="tab-pane">
+    <div class="pane-head"><h2>执行日志</h2><p>每条请求的耗时、token 与警告都在这里，点一条可看完整内容。</p></div>
     <div class="card log-card">
       <div class="log-toolbar">
         <div class="filters" id="kindFilters">
@@ -356,6 +371,7 @@
 
   <!-- NPC -->
   <section id="tab-npcs" class="tab-pane">
+    <div class="pane-head"><h2>NPC 记忆</h2><p>每个 NPC 的长期记忆、最近对话与个人设置。</p></div>
     <div class="grid npc-grid">
       <div class="card npc-list-card">
         <h2>NPC 名录 <span class="muted" id="npcCount"></span></h2>
@@ -434,7 +450,7 @@
 
         <div id="geSettingsPane" class="ge-pane-body" hidden>
           <div class="ge-setting-card">
-            <h3>游戏目录</h3>
+            <h3>选择游戏目录</h3>
             <p class="ge-setting-desc">游戏编辑器要读取《不问凡尘》里的人物和世界观设定。请选择 WorldApart.exe 所在的文件夹。这里的修改只保存在本工具的设置中，不会改动游戏文件。</p>
             <div class="ge-dir-path ge-dir-path-wide" id="geGameRoot">未选择游戏目录</div>
             <div class="ge-setting-actions">

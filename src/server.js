@@ -15,6 +15,7 @@ import {
   PUBLIC_DIR,
   VERSION,
   REWRITE_CACHE_MODES,
+  REASONING_EFFORTS,
   effectiveMemoryChars,
   effectiveInjectChars,
   deepMerge,
@@ -141,10 +142,13 @@ function timingSafeEqualStr(a, b) {
   return crypto.timingSafeEqual(ba, bb);
 }
 
-function prepareUpstreamBody(body, cfg) {
+export function prepareUpstreamBody(body, cfg, { applyEffort = false } = {}) {
   const out = { ...body, model: cfg.upstream.model };
-  if (cfg.upstream.disableThinking && out.thinking === undefined) {
-    out.thinking = { type: 'disabled' };
+  // 思考强度（0.22.0 起取代 disableThinking）：只对 NPC 对话生效（applyEffort）。
+  // 调用方自带 thinking 或 reasoning_effort（非 null）时一律不动；auto 不发送任何字段。
+  const effort = cfg.upstream.reasoningEffort;
+  if (applyEffort && effort && effort !== 'auto' && out.thinking == null && out.reasoning_effort == null) {
+    out.reasoning_effort = effort;
   }
   // 可选：让上游在流式响应末尾额外返回 usage（默认关闭，避免影响游戏端解析）。
   if (cfg.upstream.includeUsage && out.stream) {
@@ -163,6 +167,7 @@ function requestMeta(body) {
     temperature: body?.temperature ?? null,
     max_tokens: body?.max_tokens ?? null,
     thinking: body?.thinking ?? null,
+    reasoning_effort: body?.reasoning_effort ?? null,
     messageCount: Array.isArray(body?.messages) ? body.messages.length : 0,
     includeUsage: !!body?.stream_options?.include_usage,
   };
@@ -482,7 +487,7 @@ export function createServer({ config, logger, getPortFallback = null }) {
           baseUrl: c.upstream.baseUrl,
           model: c.upstream.model,
           hasApiKey: !!c.upstream.apiKey,
-          disableThinking: !!c.upstream.disableThinking,
+          reasoningEffort: c.upstream.reasoningEffort || 'auto',
           includeUsage: !!c.upstream.includeUsage,
         },
         memory: c.memory,
@@ -686,7 +691,14 @@ export function createServer({ config, logger, getPortFallback = null }) {
       if (baseUrl) safe.upstream.baseUrl = baseUrl;
       const model = strIn(patch.upstream.model, 200);
       if (model) safe.upstream.model = model;
-      if (patch.upstream.insecureTLS !== undefined) safe.upstream.insecureTLS = !!patch.upstream.insecureTLS;      if (patch.upstream.disableThinking !== undefined) safe.upstream.disableThinking = !!patch.upstream.disableThinking;
+      if (patch.upstream.insecureTLS !== undefined) safe.upstream.insecureTLS = !!patch.upstream.insecureTLS;
+      if (patch.upstream.reasoningEffort !== undefined) {
+        const re = String(patch.upstream.reasoningEffort);
+        if (!REASONING_EFFORTS.includes(re)) {
+          return sendJsonError(res, 400, 'bad_request', `未知的思考强度: ${re}`);
+        }
+        safe.upstream.reasoningEffort = re;
+      }
       if (patch.upstream.includeUsage !== undefined) safe.upstream.includeUsage = !!patch.upstream.includeUsage;
       const ct = intIn(patch.upstream.connectTimeoutMs, 1000, 600000);
       if (ct !== undefined) safe.upstream.connectTimeoutMs = ct;
@@ -2146,7 +2158,7 @@ export function createServer({ config, logger, getPortFallback = null }) {
       castInjector = null;
     }
 
-    const finalBody = prepareUpstreamBody(body, c);
+    const finalBody = prepareUpstreamBody(body, c, { applyEffort: true });
     // 非流式兜底：A 替配角写的台词行先剥掉；回复不是 JSON 时再按当轮输出格式模板包回去。
     let aImpersonated = false;
     let plainWrapped = false;

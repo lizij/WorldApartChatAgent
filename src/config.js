@@ -50,6 +50,13 @@ export const VERSION = process.env.WFC_VERSION || pkgVersion();
  */
 export const REWRITE_CACHE_MODES = ['none', 'exact'];
 
+/**
+ * 思考强度白名单（0.22.0 起取代 upstream.disableThinking）。
+ *   auto  不发送 reasoning_effort（跟随模型默认；DeepSeek 默认 high）
+ *   low / high / max  请求体顶层补 reasoning_effort（仅 NPC 对话）
+ */
+export const REASONING_EFFORTS = ['auto', 'low', 'high', 'max'];
+
 function randomKey() {
   return 'wfc-' + crypto.randomBytes(20).toString('hex');
 }
@@ -73,12 +80,11 @@ export function defaults() {
       apiKey: '',
       model: 'deepseek-flash',
       insecureTLS: false,
-      // 默认【不干涉】上游思考链：游戏原始请求从不带 thinking 参数，因此保持不注入，
-      // 让上游用默认行为（deepseek-flash 默认开思考）。
-      // 实测（2026-10-16）：强制禁用思考会让 NPC 忽略 system 里下发的复杂约束，
-      // 表现为只按眼前一句话回复；
-      // 开启思考才与裸模型行为一致。仅当确需压低延迟时才把它改成 true。
-      disableThinking: false,
+      // 思考强度：auto = 不发送 reasoning_effort（跟随模型默认，DeepSeek 默认 high）。
+      // low / high / max = NPC 对话请求顶层补 reasoning_effort（只在调用方没带
+      // thinking / reasoning_effort 时）。2026-10-16 实测禁用思考会让 NPC 忽略
+      // system 里的复杂约束；旧的 upstream.disableThinking 已下线（旧键启动时自动清理）。
+      reasoningEffort: 'auto',
       // 流式请求是否额外要求上游返回 usage（stream_options.include_usage）。
       // 默认关闭：避免多出的「choices: []」汇总 chunk 影响游戏端 SSE 解析。
       // 开启后可在执行日志里看到每轮精确 token 总数；关闭时按字符估算。
@@ -386,6 +392,13 @@ export class ConfigStore {
         user.prompts = user.style;
       }
       delete user.style;
+      migrated = true;
+    }
+
+    // 0.22.0：upstream.disableThinking 已下线 → 删旧键。
+    // 不映射到任何新档位（low 仍是开思考，不等价；旧开关实测无效）。
+    if (user && typeof user === 'object' && user.upstream && 'disableThinking' in user.upstream) {
+      delete user.upstream.disableThinking;
       migrated = true;
     }
 

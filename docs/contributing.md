@@ -68,11 +68,15 @@
    `content` 字符串，允许对插入点做局部处理——配角先说话时按住第一个正文事件、
    主角先说话时最多延迟尾部 1 个事件（默认 ≤3s）；其余字节仍即时直通，
    定位失败时按原文放行（配角先说话的场景整轮作废）。共演关闭时仍逐字节直通。
-9. **上游参数：默认不干涉**。转发前只做两件事——把 `model` 映射到配置的上游模型、在
-   `memory.summarizer` 这条**内部**调用上补 `thinking:{type:"disabled"}`。
-   游戏对话路径**不得**擅自增删采样/思考参数：游戏原始请求从不带 `thinking`，我们也不注入
-   （默认 `upstream.disableThinking:false`）。实测禁用思考会让 NPC 忽略 system 里的复杂规则，
-   破坏与裸模型一致的表现。调用方已带 `thinking` 时**任何情况下都不得覆盖**。
+9. **上游参数：默认不干涉，思考强度只按显式设置**。转发前默认只做两件事——把 `model`
+   映射到配置的上游模型、在 `memory.summarizer` 等**内部**调用上补 `thinking:{type:"disabled"}`。
+   游戏对话路径**不得**擅自增删采样参数：默认 `upstream.reasoningEffort:"auto"` 时不发送任何
+   思考字段（游戏原始请求从不带 `thinking`/`reasoning_effort`，351 条历史实测为 0）。只有
+   玩家显式设了 `low|high|max` 且请求里既无 `thinking` 也无 `reasoning_effort`（非 null）时，
+   才在 **NPC 对话**（`info.type==='npc'`）请求体顶层补 `reasoning_effort`；不得注入
+   compressor/probe，内部调用仍固定 `thinking:{type:"disabled"}`。调用方已带 `thinking`
+   或 `reasoning_effort` 时**任何情况下都不得覆盖**。不要默认禁用思考：实测会让 NPC 忽略
+   system 里的复杂规则（原 `upstream.disableThinking` 已下线，旧键启动时自动清理）。
    另：记忆注入与提示词注入（`memory/inject.js`）只**新增** system 消息，绝不改写、替换或删除
    游戏原始 system（唯一例外：玩家显式开启 `requestRewrite.enabled` 时，由请求重写模块改写
    含 `## 角色设定` 的那条主 system，且 `## 输出格式` 必须逐字保留、校验失败即回退原文）。

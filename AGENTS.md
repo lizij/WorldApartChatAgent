@@ -26,6 +26,8 @@
 | 管理接口与日志字段 | [docs/api.md](docs/api.md) |
 | 语音朗读（TTS）方案、引擎选择与界面设计 | [docs/tts.md](docs/tts.md) |
 | 游戏编辑器（世界/人物设定编辑）设计 | [docs/game-editor.md](docs/game-editor.md) |
+| 管理页排版与文案优化 · 方案评估 | [docs/ui-polish.md](docs/ui-polish.md) |
+| 思考强度设置（替代禁用思考链）· 方案评估 | [docs/thinking-effort.md](docs/thinking-effort.md) |
 | 历史验证证据、缺陷复盘与排障 | [docs/verification-log.md](docs/verification-log.md) |
 | 目录结构、构建产物与文件职责 | 本文件 §3 |
 
@@ -63,13 +65,16 @@
 ### 关键设计点
 
 - **快**：回复路径只有一次模型调用、真流式直通；异步摘要在回复结束后才发生。
-  默认（不干涉思考）内容首字约 **3~5s**（reasoning 占 1000 字上下）；若把
-  `upstream.disableThinking` 设为 `true` 可降到约 0.6~1.8s，但会牺牲规则遵从（见下一条）。
-- **思考链：默认不干涉**。游戏原始请求**从不带** `thinking`/`reasoning_effort`（351 条历史请求实测为 0），
-  因此转发时也不注入，让上游用默认行为（deepseek-flash 默认开思考）。
+  默认（`upstream.reasoningEffort:"auto"`，不注入）内容首字约 **3~5s**（reasoning 占 1000 字上下）；
+  可设 `upstream.reasoningEffort` 为 `low` 争取更低延迟（是否生效由上游模型决定）。
+- **思考强度**：`upstream.reasoningEffort` = `auto`（默认，不发送）/ `low` / `high` / `max`。
+  仅当玩家显式设了 `low|high|max`、且请求里既无 `thinking` 也无 `reasoning_effort` 时，才在
+  **NPC 对话**请求顶层补 `reasoning_effort`（DeepSeek：low/high/max 开启思考，默认 high）。
+  调用方自带时**绝不覆盖**；不注入 compressor/probe；内部调用仍固定 `thinking:{type:"disabled"}`。
+  游戏原始请求**从不带** `thinking`/`reasoning_effort`（351 条历史请求实测为 0）。
   **不要**为了压延迟而默认禁用思考：实测同一 system 下，禁用思考会让 NPC 忽略
   游戏在 system 里下发的复杂约束（世界观规则等），只按眼前一句话回复；开启思考才与裸模型一致。
-  确需低延迟时再开 `upstream.disableThinking`。
+  原 `upstream.disableThinking` 已下线（启动时自动清理旧键，不映射）。
 - **回复格式兜底**：游戏侧多为 `stream:false`。模型偶发违约——把整段游戏 JSON 又塞进 `content`（双层 JSON）、
   `content` 里写了未转义的双引号、或输出被截断——这会让游戏把原始 JSON 当正文显示。
   非流式回包会先做确定性修复（`src/replyRepair.js`）再返回，日志记 `reply_repaired`；
@@ -166,7 +171,7 @@
 
 > 全部键、默认值与注意点见 [docs/configuration.md](docs/configuration.md)。页面保存即时生效（端口类需重启）。
 >
-> 三条最容易踩的：`upstream.disableThinking` 默认 `false`（不干涉思考，开思考才与裸模型一致）；`maxMemoryChars` 必须与 `maxTokens` 匹配（中文约 1.4 汉字/token，调大不会让记忆变长）；`requestRewrite` 与 `multiNpc` 默认关闭，开启后 token 与延迟明显增加。
+> 三条最容易踩的：`upstream.reasoningEffort` 默认 `auto`（不发送，跟随模型默认；开思考才与裸模型一致）；`maxMemoryChars` 必须与 `maxTokens` 匹配（中文约 1.4 汉字/token，调大不会让记忆变长）；`requestRewrite` 与 `multiNpc` 默认关闭，开启后 token 与延迟明显增加。
 
 ---
 
@@ -359,6 +364,12 @@ data/  或  data_test/
   ② requestRewrite 提示词补「`content 只写说出口的台词，不写括号旁白…` 与外置设定括号描写冲突」的
   典型删改例句，`CACHE_VERSION` 2→3。模块级 18 项 + 假上游端到端 2 轮全过。
   已出包：`releases/WorldApartNpcAgent-0.21.3-win-portable.exe`（100,087,765 B，2026-12-25）。
+- 0.22.0：**思考强度设置（替掉禁用思考链）+ 管理页排版/文案优化**。`upstream.disableThinking` 下线 →
+  `upstream.reasoningEffort`（`auto` 默认 / `low` / `high` / `max`，仅 NPC 对话、调用方优先、旧键自动删）；
+  `scripts/test-thinking-effort.mjs` 16 项 PASS。管理页加设计 token / 页头 / 焦点态 / 白话文案（详见
+  [docs/ui-polish.md](docs/ui-polish.md)）。方案与 4 轮复核见 [docs/thinking-effort.md](docs/thinking-effort.md)、
+  [docs/ui-polish.md](docs/ui-polish.md)。
+  已出包：`releases/WorldApartNpcAgent-0.22.0-win-portable.exe`（100,088,719 B，2026-12-25）。
 
 > 逐条验证证据、修过的缺陷与排障手册见 [docs/verification-log.md](docs/verification-log.md)。
 

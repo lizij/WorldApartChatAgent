@@ -7,7 +7,7 @@
 | --- | --- |
 | `server.host/port/apiKey/servedModel` | 本地监听与游戏侧凭证（改端口需重启）。**端口被占用时启动会自动向后顺延**（8790→8809 内找空闲端口），把实际端口写回 `config.json` 并在管理页提示改游戏 Base URL；不会自动切回 8790 |
 | `upstream.baseUrl/apiKey/model` | 真实 Provider；baseUrl 带不带 `/v1` 均可 |
-| `upstream.disableThinking` | 默认 `false`：**不干涉上游思考**，与游戏裸模型行为一致。设为 `true` 才会补 `thinking:{type:"disabled"}`（更低延迟，但会削弱对复杂 system 规则的遵从）；无论开关如何，调用方显式带 `thinking` 时都不覆盖 |
+| `upstream.reasoningEffort` | 思考强度：`auto`（默认，不发送该字段，跟随模型默认）/ `low` / `high` / `max`。非 auto 时只在**NPC 对话**请求顶层补 `reasoning_effort`（DeepSeek：low/high/max 开启思考，默认 high）；请求里已有 `thinking` 或 `reasoning_effort`（非 null）时不覆盖；不注入 compressor/probe，内部调用仍固定 `thinking:{type:"disabled"}`。是否生效由上游模型决定。旧 `upstream.disableThinking` 0.22.0 已下线（启动时自动删旧键，不映射档位） |
 | `upstream.includeUsage` | 默认 `false`：流式请求不主动注入 `stream_options.include_usage`，避免多出的 `choices: []` 汇总 chunk 影响游戏端解析。开启后每轮可拿到精确 token 总数（执行日志仍只显示总数）；关闭时按字符估算并标 `≈` |
 | `upstream.connectTimeoutMs/requestTimeoutMs` | 建立连接超时（默认 `15000`）/ 请求总超时兼流式空闲超时（默认 `300000`）。管理页「上游 Provider」可直接改，慢速 Provider（如 GLM）可调大；若游戏端自己先超时，调大这里无效 |
 | `memory.enabled` | 记忆总开关；关闭等同纯透传 |
