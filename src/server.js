@@ -80,6 +80,7 @@ import {
   cloudCacheStats,
 } from './tts/index.js';
 import { createGameEditorService } from './gameEditor/index.js';
+import { createKnowledgeService } from './knowledge/service.js';
 
 const MAX_BODY_BYTES = 32 * 1024 * 1024;
 
@@ -435,6 +436,7 @@ export function createServer({ config, logger, getPortFallback = null }) {
   const requestRewriter = new RequestRewriter({ config });
   const idleFlusher = new IdleFlusher({ config, logger, summarizer });
   const gameEditor = createGameEditorService({ config, logger });
+  const knowledge = createKnowledgeService({ config, logger, dataDir: DATA_DIR });
 
   function cfg() {
     return config.get();
@@ -510,6 +512,7 @@ export function createServer({ config, logger, getPortFallback = null }) {
           skipActions: !!c.tts.skipActions,
           defaultGender: c.tts.defaultGender,
         },
+        knowledge: c.knowledge ? { enabled: !!c.knowledge.enabled } : { enabled: false },
       }),
     );
   }
@@ -534,6 +537,7 @@ export function createServer({ config, logger, getPortFallback = null }) {
     }
     try {
       const out = gameEditor.setGameRoot(body?.gameRoot || '');
+      try { knowledge.invalidate(); } catch {}
       res.setHeader('content-type', 'application/json; charset=utf-8');
       res.end(JSON.stringify({ ok: true, ...out }));
     } catch (e) {
@@ -621,6 +625,7 @@ export function createServer({ config, logger, getPortFallback = null }) {
         return res.end(JSON.stringify(out));
       }
       const out = gameEditor.save(changes, body?.expectedSignature || '');
+      try { knowledge.invalidate(); } catch {}
       res.setHeader('content-type', 'application/json; charset=utf-8');
       res.end(JSON.stringify(out));
     } catch (e) {
@@ -634,6 +639,45 @@ export function createServer({ config, logger, getPortFallback = null }) {
       res.end(JSON.stringify({ ok: true, items: gameEditor.listBackups() }));
     } catch (e) {
       sendJsonError(res, 500, 'game_editor_error', String(e.message || e));
+    }
+  }
+
+  // —— 知识库（仅本机管理接口）——
+
+  function handleKnowledgeStatus(req, res) {
+    try {
+      res.setHeader('content-type', 'application/json; charset=utf-8');
+      res.end(JSON.stringify(knowledge.status()));
+    } catch (e) {
+      sendJsonError(res, 500, 'knowledge_error', String(e.message || e));
+    }
+  }
+
+  async function handleKnowledgeRebuild(req, res) {
+    try {
+      const out = knowledge.rebuild();
+      res.setHeader('content-type', 'application/json; charset=utf-8');
+      res.end(JSON.stringify(out));
+    } catch (e) {
+      sendJsonError(res, 500, 'knowledge_error', String(e.message || e));
+    }
+  }
+
+  function handleKnowledgeSearch(req, res, url) {
+    try {
+      const q = url.searchParams.get('q') || '';
+      const slug = url.searchParams.get('slug') || '';
+      let out = knowledge.recall({ slug, query: q });
+      let usedSlug = slug;
+      // 测试检索：没填 NPC 名且公共没命中时，把搜索词当 NPC 名试一次（仅本机管理页用，不影响对话路径的 owner 过滤）
+      if ((!out.items || out.items.length === 0) && !slug && q.trim()) {
+        const alt = knowledge.recall({ slug: q.trim(), query: q });
+        if (alt.items && alt.items.length) { out = alt; usedSlug = q.trim(); }
+      }
+      res.setHeader('content-type', 'application/json; charset=utf-8');
+      res.end(JSON.stringify({ ok: true, ...out, usedSlug: usedSlug || null }));
+    } catch (e) {
+      sendJsonError(res, 500, 'knowledge_error', String(e.message || e));
     }
   }
 
@@ -655,6 +699,7 @@ export function createServer({ config, logger, getPortFallback = null }) {
         tts: c.tts,
         log: c.log,
         gameEditor: c.gameEditor || { gameRoot: '' },
+        knowledge: c.knowledge,
         // 派生上限：maxMemoryChars 受 maxTokens 物理约束，供管理页做交叉校验提示
         limits: {
           memoryEffectiveChars: effectiveMemoryChars(c),
@@ -741,6 +786,28 @@ export function createServer({ config, logger, getPortFallback = null }) {
         if (s.idleFlushEnabled !== undefined) safe.memory.summarizer.idleFlushEnabled = !!s.idleFlushEnabled;
         const ifm = intIn(s.idleFlushMs, 1000, 86400000);
         if (ifm !== undefined) safe.memory.summarizer.idleFlushMs = ifm;
+      }
+    }
+    if (patch.knowledge && typeof patch.knowledge === 'object') {
+      safe.knowledge = {};
+      const kn = patch.knowledge;
+      if (kn.enabled !== undefined) safe.knowledge.enabled = !!kn.enabled;
+      const topk = intIn(kn.recallTopK, 1, 100);
+      if (topk !== undefined) safe.knowledge.recallTopK = topk;
+      const rmc = intIn(kn.recallMaxChars, 100, 20000);
+      if (rmc !== undefined) safe.knowledge.recallMaxChars = rmc;
+      if (kn.minScore !== undefined && kn.minScore !== null && kn.minScore !== '') {
+        const ms = Number(kn.minScore);
+        if (Number.isFinite(ms) && ms >= 0 && ms <= 1) safe.knowledge.minScore = ms;
+      }
+      if (kn.worldbook && typeof kn.worldbook === 'object' && kn.worldbook.enabled !== undefined) {
+        safe.knowledge.worldbook = { enabled: !!kn.worldbook.enabled };
+      }
+      if (kn.private && typeof kn.private === 'object' && kn.private.enabled !== undefined) {
+        safe.knowledge.private = { enabled: !!kn.private.enabled };
+      }
+      if (Array.isArray(kn.worldbookTables)) {
+        safe.knowledge.worldbookTables = kn.worldbookTables.filter((x) => typeof x === 'string').slice(0, 32);
       }
     }
     // 外置设定提示词；旧版管理页仍传 style 时按别名处理（prompts 优先）
@@ -1732,6 +1799,8 @@ export function createServer({ config, logger, getPortFallback = null }) {
     let bundle = null;
     let memoryText = '';
     let promptsText = '';
+    let knowledgeText = '';
+    let knowledgeChars = 0;
     let injectChars = 0;
     let promptChars = 0;
     let castChars = 0;
@@ -1886,6 +1955,29 @@ export function createServer({ config, logger, getPortFallback = null }) {
       const bState = readStateOf(bCard.slug);
       const bMemory = loadMemory(path.join(NPCS_DIR, bCard.slug, 'memory.md'), 800);
       const bPrompt = c.prompts.enabled ? loadNpcPrompt(bCard.slug) : { useGlobal: true, text: '' };
+      let bKnowledge = '';
+      if (c.knowledge?.enabled) {
+        try {
+          const bContext = [
+            bMemory || '',
+            bCard.world || '',
+            bCard.rendered || '',
+            c.prompts.enabled && bPrompt.useGlobal !== false ? c.prompts.global || '' : '',
+            c.prompts.enabled ? bPrompt.text || '' : '',
+          ].join('\n');
+          const bkr = knowledge.recall({
+            slug: bCard.slug,
+            userText: modelPlayerText,
+            state: bState?.lastGame || null,
+            system: '',
+            contextText: bContext,
+          });
+          if (bkr?.error) warnings.push('knowledge_recall_failed:' + bkr.error);
+          bKnowledge = bkr?.text || '';
+        } catch (err) {
+          warnings.push('knowledge_recall_failed:' + (err?.message || String(err)));
+        }
+      }
       const hist = transcriptOf(
         path.join(NPCS_DIR, info.slug, 'conversations.jsonl'),
         Math.max(1, Number(ms.transcriptTurns) || 8),
@@ -1896,6 +1988,7 @@ export function createServer({ config, logger, getPortFallback = null }) {
       const messages = buildActorMessages({
         card: bCard,
         memoryText: bMemory,
+        knowledgeText: bKnowledge,
         scene: info.state?.scene || '',
         gameTime: info.state?.gameTime || '',
         presentNames: [aName, bCard.name],
@@ -1950,8 +2043,28 @@ export function createServer({ config, logger, getPortFallback = null }) {
         }
       }
 
+      // 1.5) 知识库召回（先做：请求重写要拿它当对照；仍只读，独立变量不写 memoryText）
+      if (c.knowledge?.enabled) {
+        try {
+          const kr = knowledge.recall({
+            slug: info.slug,
+            userText: info.userText || '',
+            state: info.state || aState0?.lastGame || null,
+            system: info.system || '',
+            contextText: [info.system || '', memoryText || '', promptsText || ''].join('\n'),
+          });
+          if (kr?.error) warnings.push('knowledge_recall_failed:' + kr.error);
+          if (kr?.text) {
+            knowledgeText = kr.text;
+            knowledgeChars = kr.text.length;
+          }
+        } catch (err) {
+          warnings.push('knowledge_recall_failed:' + (err?.message || String(err)));
+        }
+      }
+
       // 2) 请求重写（实验性）：先改写游戏 system 与配角构造模块，再注入外置内容
-      if (c.requestRewrite.enabled && (memoryText || promptsText)) {
+      if (c.requestRewrite.enabled && (memoryText || promptsText || knowledgeText)) {
         const { systems, skipped: factModules, mixed } = collectGameSystemMessages(body.messages);
         if (factModules.length) rewriteSkippedFacts = factModules.length;
         if (mixed.length) warnings.push('rewrite_skipped:mixed_fact_module');
@@ -1983,6 +2096,7 @@ export function createServer({ config, logger, getPortFallback = null }) {
               extras,
               memoryText,
               promptsText,
+              knowledgeText,
               signal: clientAc.signal,
             });
             // 命中缓存时本轮没有真实重写消耗；token 数记 0，原本要花的量放到 savedTokens。
@@ -2051,6 +2165,28 @@ export function createServer({ config, logger, getPortFallback = null }) {
         }
       }
 
+      // 2.5) 重写可能删/改 system 原文 → 按 rewrite 后的 body.messages 重算一次 contextText 再召回（去重看最终文本）
+      if (c.requestRewrite.enabled && c.knowledge?.enabled) {
+        try {
+          const afterSystem = body.messages
+            .filter((m) => m && m.role === 'system' && typeof m.content === 'string')
+            .map((m) => m.content)
+            .join('\n');
+          const kr2 = knowledge.recall({
+            slug: info.slug,
+            userText: info.userText || '',
+            state: info.state || aState0?.lastGame || null,
+            system: afterSystem || info.system || '',
+            contextText: [afterSystem, memoryText || '', promptsText || ''].join('\n'),
+          });
+          if (kr2?.error) warnings.push('knowledge_recall_failed:' + kr2.error);
+          knowledgeText = kr2?.text || '';
+          knowledgeChars = knowledgeText.length;
+        } catch (err) {
+          warnings.push('knowledge_recall_failed:' + (err?.message || String(err)));
+        }
+      }
+
       // 3) B 先说话：先跑 B，拿到公开台词后才请求 A
       if (cast && cast.shouldBSpeak && cast.order === 'B') {
         const r = await runActor({ mode: 'head' });
@@ -2091,7 +2227,11 @@ export function createServer({ config, logger, getPortFallback = null }) {
         });
       }
 
-      // 注入顺序：记忆 → 外置提示词 → 共演现场 → 格式提醒
+      // 注入顺序：知识 → 记忆 → 外置提示词 → 共演现场 → 格式提醒
+      if (knowledgeText) {
+        body = { ...body, messages: insertBeforeLastUser(body.messages, knowledgeText) };
+        injected.set(knowledgeText, 'recall');
+      }
       if (memoryText) {
         body = { ...body, messages: insertBeforeLastUser(body.messages, memoryText) };
         injectChars = memoryText.length;
@@ -2301,6 +2441,7 @@ export function createServer({ config, logger, getPortFallback = null }) {
           status: 'error',
           injectChars,
           promptChars,
+          knowledgeChars,
           cast: castLog,
           castChars,
           rewrite: rewriteInfo,
@@ -2421,6 +2562,7 @@ export function createServer({ config, logger, getPortFallback = null }) {
         upstreamStatus: result.status,
         injectChars,
         promptChars,
+        knowledgeChars,
         cast: castLog,
         castChars,
         rewrite: rewriteInfo,
@@ -2615,6 +2757,10 @@ export function createServer({ config, logger, getPortFallback = null }) {
         if (mgePortrait && req.method === 'GET') return handleGameEditorPortrait(req, res, mgePortrait[1]);
         const mgeWorld = normPath.match(/^\/api\/game-editor\/world\/([^/]+)$/);
         if (mgeWorld && req.method === 'GET') return handleGameEditorWorld(req, res, mgeWorld[1]);
+        // 知识库（游戏设定知识库）
+        if (normPath === '/api/knowledge/status' && req.method === 'GET') return handleKnowledgeStatus(req, res);
+        if (normPath === '/api/knowledge/rebuild' && req.method === 'POST') return await handleKnowledgeRebuild(req, res);
+        if (normPath === '/api/knowledge/search' && req.method === 'GET') return handleKnowledgeSearch(req, res, url);
         // 语音朗读（TTS）
         if (normPath === '/api/tts/voices' && req.method === 'GET') return await handleTtsVoices(req, res, url);
         if (normPath === '/api/tts/install' && req.method === 'POST') return await handleTtsInstall(req, res);

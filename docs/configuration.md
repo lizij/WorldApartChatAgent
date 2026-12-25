@@ -42,6 +42,10 @@
 | `tts.volume` | **播放音量**（0~1，默认 0.8）：只在页面 `<audio>.volume` 生效，不参与合成、不进缓存 |
 | `tts.maxChars` | 单条朗读字数上限（默认 600）；超出按句切，不切半个词 |
 | `gameEditor.gameRoot` | 游戏编辑器（v1 世界设定 + 人物设定）的游戏目录（WorldApart.exe 所在目录）。空 = 未设置；在管理页「游戏编辑器」左栏点「选择游戏目录…」用 Electron 原生目录选择器选（不提供文本输入框、不自动探测）。测试可用 `WFC_GAME_EDITOR_GAME_ROOT` / `WFC_GAME_EDITOR_MOD_DIR` 覆盖（后者指 `local.ai-timeout` 目录，测试绝不写真目录） |
+| `knowledge.enabled` | 游戏设定知识库总闸（默认 `false`，关时与原来逐字节一致）。详见 [knowledge-base.md](knowledge-base.md) |
+| `knowledge.recallTopK` / `recallMaxChars` / `minScore` | 回忆检索：全局 top-k（5）/ 字符预算（800）/ 最低分（0.5，低于不插）。0.23.6 调优（原 8/1200/0.35 太松） |
+| `knowledge.worldbook.enabled` / `knowledge.private.enabled` | 公共世界书（scope=public）/ 私人人物卡（scope=private，仅 owner=当前 NPC）各开关（默认都 false） |
+| `knowledge.worldbookTables` | 世界书白名单，默认 6 张：`tbsect` `tbtown` `tbnpcrace` `tbnpcpersonality` `tbnpcintimacy` `tbnpcrelationlabel`（tbspace/tbitem/tbskill 二期） |
 
 > **`maxMemoryChars` 必须与 `maxTokens` 匹配（重要）**：实测中文约 **1.4 汉字/token**，
 > 故有效上限 ≈ `maxTokens × 1.4`。上限若超过这个值，模型物理上写不出那么长——

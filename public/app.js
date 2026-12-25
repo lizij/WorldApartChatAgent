@@ -188,6 +188,38 @@ async function loadConfig() {
   };
   // 音色清单要等 /api/tts/voices（枚举系统语音约 0.4s，放到切到「实验功能」页时再做）
   if (ttsVoicesLoaded) renderVoiceSelects();
+  const kb = c.knowledge || {};
+  $('#kbEnabled').checked = !!kb.enabled;
+  $('#kbWorldbook').checked = !!kb.worldbook?.enabled;
+  $('#kbPrivate').checked = !!kb.private?.enabled;
+  $('#kbTopK').value = kb.recallTopK ?? 5;
+  $('#kbMaxChars').value = kb.recallMaxChars ?? 800;
+  $('#kbMinScore').value = kb.minScore ?? 0.5;
+  loadKnowledgeStatus().catch(() => {});
+}
+
+async function loadKnowledgeStatus() {
+  const el = $('#kbStatus');
+  const dot = $('#kbDot');
+  if (!el) return;
+  try {
+    const st = await api('/api/knowledge/status');
+    const counts = st.counts || {};
+    const fmt = (x) => Number(x || 0).toLocaleString('en-US');
+    if (st.built) {
+      el.textContent =
+        `已建 ${fmt(counts.total)} 条：世界书 ${fmt(counts.public)} 条 · 人物卡 ${fmt(counts.private)} 条` +
+        (st.stale ? ' · 设定改过，请点「重建知识库」' : '') +
+        (st.enabled ? '' : ' · 尚未启用');
+      if (dot) dot.className = 'kb-status-dot ' + (st.stale ? 'warn' : 'ok');
+    } else {
+      el.textContent = '还没建好：先设好游戏目录，再点「重建知识库」。';
+      if (dot) dot.className = 'kb-status-dot';
+    }
+  } catch (e) {
+    el.textContent = '状态读取失败：' + String(e.message || e);
+    if (dot) dot.className = 'kb-status-dot warn';
+  }
 }
 
 $('#saveUpstream').addEventListener('click', async () => {
@@ -240,6 +272,69 @@ $('#savePrompts').addEventListener('click', async () => {
     }),
   });
   flashSaved('promptsSaved', '提示词设置已保存');
+});
+
+$('#saveKnowledge').addEventListener('click', async () => {
+  await api('/api/config', {
+    method: 'PUT',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({
+      knowledge: {
+        enabled: $('#kbEnabled').checked,
+        worldbook: { enabled: $('#kbWorldbook').checked },
+        private: { enabled: $('#kbPrivate').checked },
+        recallTopK: Number($('#kbTopK').value) || 5,
+        recallMaxChars: Number($('#kbMaxChars').value) || 800,
+        minScore: $('#kbMinScore').value.trim() === '' ? undefined : Number($('#kbMinScore').value),
+      },
+    }),
+  });
+  flashSaved('kbSaved', '知识库设置已保存');
+  loadConfig();
+});
+
+$('#kbRebuild').addEventListener('click', async () => {
+  const el = $('#kbStatus');
+  el.textContent = '正在构建知识库…（约 2 秒）';
+  try {
+    const r = await api('/api/knowledge/rebuild', { method: 'POST' });
+    if (r.ok) {
+      const fmt = (x) => Number(x || 0).toLocaleString('en-US');
+      el.textContent = `已重建 ${fmt(r.counts?.total)} 条：世界书 ${fmt(r.counts?.public)} 条 · 人物卡 ${fmt(r.counts?.private)} 条`;
+      const dot = $('#kbDot'); if (dot) dot.className = 'kb-status-dot ok';
+    } else {
+      el.textContent = '重建失败：' + (r.error || '未知错误');
+    }
+  } catch (e) {
+    el.textContent = '重建失败：' + String(e.message || e);
+  }
+});
+
+$('#kbSearchBtn').addEventListener('click', async () => {
+  const q = $('#kbSearchQ').value.trim();
+  const slug = ($('#kbSearchSlug')?.value || '').trim();
+  const out = $('#kbSearchOut');
+  out.hidden = false;
+  if (!q) { out.textContent = '请输入关键词'; return; }
+  try {
+    const r = await api(
+      '/api/knowledge/search?q=' + encodeURIComponent(q) + (slug ? '&slug=' + encodeURIComponent(slug) : ''),
+    );
+    const items = r.items || [];
+    out.innerHTML = items.length
+      ? items
+          .map(
+            (x) =>
+              '<div class="kb-hit"><div class="kb-hit-title">' + esc(x.title || '（无题）') +
+              '<span class="kb-hit-score">相关度 ' + esc(x.score) + ' · ' + esc(x.chars) + ' 字</span></div>' +
+              '<div class="kb-hit-prev">' + esc(x.preview || '') + '</div>' +
+              '<div class="kb-hit-id">' + esc(x.id) + '</div></div>',
+          )
+          .join('')
+      : '<div class="kb-hit-empty">没有命中。找 NPC 的私人人物卡时请在「NPC 名」里填对他的名字（注意同音字，例如「赤遥」不是「赤瑶」）；也确认知识库已启用。</div>';
+  } catch (e) {
+    out.textContent = '检索失败：' + String(e.message || e);
+  }
 });
 
 $('#saveRewrite').addEventListener('click', async () => {
@@ -1462,6 +1557,7 @@ function activateTab(name, { remember = true } = {}) {
     // 已加载过时 loadTtsEngines 会直接返回，不会重复枚举。
     loadTtsEngines();
   }
+  if (key === 'memory') loadKnowledgeStatus().catch(() => {});
   if (key === 'labs') loadTtsEngines();
   if (key === 'editor') geOnShow();
   if (!remember) return;
@@ -1759,6 +1855,7 @@ function originLabel(origin) {
       game: '游戏原始',
       game_rewritten: '游戏重写后',
       memory: '外置记忆',
+      recall: '知识回忆',
       prompt: '外置提示词',
       style: '外置提示词',
       cast: '共演现场',

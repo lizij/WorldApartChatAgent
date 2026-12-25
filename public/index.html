@@ -109,6 +109,59 @@
         <div class="row right"><button class="btn primary" id="savePrompts">保存提示词设置</button><span class="saved-hint" id="promptsSaved"></span></div>
       </div>
     </div>
+
+    <div class="card stack kb-card">
+      <div class="card-head">
+        <h2>游戏设定知识库</h2>
+        <div class="tags"><span class="tag">本地</span><span class="tag">不额外调模型</span></div>
+      </div>
+      <p class="hint">把游戏文件里的世界观和 NPC 人物设定做成卡片。每轮回答前会按当前话题自动「回忆」最相关的几条，放进给模型的提示里。</p>
+
+      <label class="switch">
+        <input type="checkbox" id="kbEnabled" />
+        <span>启用知识库</span>
+        <em>开启后每轮自动回忆相关设定</em>
+      </label>
+
+      <div class="kb-scope">
+        <label class="check"><input type="checkbox" id="kbWorldbook" /> 公共世界书 · 所有 NPC 都能查（世界观设定）</label>
+        <label class="check"><input type="checkbox" id="kbPrivate" /> 私人人物卡 · 只有本人能查（人物设定）</label>
+      </div>
+
+      <details class="fold">
+        <summary>高级设置（一般不用改）</summary>
+        <div class="fold-body">
+          <div class="grid three">
+            <label>每轮最多几条<input type="number" id="kbTopK" min="1" max="100" /></label>
+            <label>召回字数上限<input type="number" id="kbMaxChars" min="100" max="20000" /></label>
+            <label>命中门槛（0~1）<input type="number" id="kbMinScore" step="0.05" min="0" max="1" /></label>
+          </div>
+          <p class="hint">门槛以下的内容不会被想起；一般不用改。</p>
+        </div>
+      </details>
+
+      <div class="card-foot">
+        <span class="saved-hint" id="kbSaved"></span>
+        <button class="btn" id="kbRebuild">重建知识库</button>
+        <button class="btn primary" id="saveKnowledge">保存知识库设置</button>
+      </div>
+
+      <div class="kb-status-box">
+        <div class="kb-status-line"><span class="kb-status-dot" id="kbDot"></span><span id="kbStatus">状态加载中…</span></div>
+        <p class="hint">「世界书」= 公共的世界观设定；「人物卡」= 每个 NPC 自己的设定卡。</p>
+      </div>
+
+      <div class="kb-test">
+        <label for="kbSearchQ">试一句，看会想起什么</label>
+        <div class="row">
+          <input id="kbSearchQ" placeholder="例如：焚天宗" />
+          <input id="kbSearchSlug" placeholder="NPC 名（可选：搜他的私人人物卡，如 赤遥）" />
+          <button class="btn sm" id="kbSearchBtn">测试检索</button>
+        </div>
+        <p class="hint">默认只搜公共世界书。想搜某个 NPC 的私人人物卡，在「NPC 名」里填他；留空会顺便把搜索词当 NPC 名试一次。</p>
+        <div id="kbSearchOut" class="kb-results" hidden></div>
+      </div>
+    </div>
   </section>
 
   <!-- 实验功能：多 NPC 共演 + 请求重写 -->

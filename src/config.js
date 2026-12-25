@@ -222,6 +222,19 @@ export function defaults() {
     gameEditor: {
       gameRoot: '',
     },
+    // 游戏设定知识库（docs/knowledge-base.md；默认关 → 关时与原来逐字节一致）
+    knowledge: {
+      enabled: false,
+      recallTopK: 5,
+      recallMaxChars: 800,
+      minScore: 0.5,
+      // 公共世界书（scope=public）
+      worldbook: { enabled: false },
+      // 私人人物卡（scope=private，owner=当前 NPC slug）
+      private: { enabled: false },
+      // 默认 6 张世界书表（大表 tbspace/tbitem/tbskill 二期再评估，不进默认）
+      worldbookTables: ['tbsect', 'tbtown', 'tbnpcrace', 'tbnpcpersonality', 'tbnpcintimacy', 'tbnpcrelationlabel'],
+    },
   };
 }
 
@@ -314,6 +327,18 @@ function normalizeMemory(cfg) {
     }
   }
   return changed;
+}
+
+/** 0.23.6 知识库召回默认值调优：只做一次（defaultsVersion:2），旧默认值才升级，玩家自定义的保持。 */
+function normalizeKnowledge(cfg) {
+  const k = cfg?.knowledge;
+  if (!k || typeof k !== 'object') return false;
+  if (k.defaultsVersion === 2) return false; // 做过一次就跳过（否则用户手动设 8/1200/.35 会被反复改回）
+  if (k.recallTopK === 8) k.recallTopK = 5;
+  if (k.recallMaxChars === 1200) k.recallMaxChars = 800;
+  if (Number(k.minScore) === 0.35) k.minScore = 0.5;
+  k.defaultsVersion = 2;
+  return true;
 }
 
 /**
@@ -425,6 +450,7 @@ export class ConfigStore {
 
     this.cfg = deepMerge(d, user);
     if (normalizeMemory(this.cfg)) migrated = true;
+    if (normalizeKnowledge(this.cfg)) migrated = true;
     if (normalizeTts(this.cfg)) migrated = true;
     this.firstRun = !existed;
     if (!existed || migrated) this.persist();

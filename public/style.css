@@ -326,6 +326,7 @@ select:focus { border-color: var(--accent); }
   background: var(--panel); border-radius: 0 6px 6px 0;
 }
 .msg-item.origin-memory { border-left-color: var(--green); }
+.msg-item.origin-recall { border-left-color: var(--cyan); }
 .msg-item.origin-style { border-left-color: var(--purple); }
 .msg-item.origin-prompt { border-left-color: var(--purple); }
 .msg-item.origin-game_rewritten { border-left-color: var(--yellow); }
@@ -488,3 +489,25 @@ select:focus { border-color: var(--accent); }
 .ge-world-main { min-width: 0; display: flex; flex-direction: column; gap: 1px; }
 .ge-world-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ge-world-key { font-size: 10px; color: var(--muted); opacity: .75; }
+
+/* —— 知识库卡片（游戏设定知识库） —— */
+.kb-card { width: 100%; }
+.kb-scope { display: flex; flex-direction: column; gap: 6px; padding: 10px 12px; background: var(--panel2); border: 1px solid var(--border); border-radius: 8px; }
+.kb-scope .check { font-size: 12px; color: var(--muted); }
+.kb-status-box { padding: 10px 12px; border: 1px solid var(--border); border-radius: 8px; background: var(--panel2); }
+.kb-status-line { display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--text); }
+.kb-status-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--muted); flex: none; }
+.kb-status-dot.ok { background: var(--green); }
+.kb-status-dot.warn { background: var(--yellow); }
+.kb-test { border-top: 1px solid var(--border); padding-top: 10px; }
+.kb-test > label { display: block; margin-bottom: 4px; font-size: 12px; color: var(--muted); }
+.kb-test .row { display: flex; gap: 8px; align-items: center; }
+.kb-test .row input { flex: 1 1 auto; }
+.kb-test .row #kbSearchSlug { flex: 0 0 260px; }
+.kb-results { margin-top: 8px; display: flex; flex-direction: column; gap: 6px; }
+.kb-hit { padding: 8px 10px; border: 1px solid var(--border); border-left: 3px solid var(--accent); border-radius: 6px; background: var(--panel); }
+.kb-hit-title { display: flex; align-items: baseline; gap: 8px; font-size: 13px; font-weight: 600; }
+.kb-hit-score { margin-left: auto; font-size: 11px; color: var(--muted); font-weight: 400; }
+.kb-hit-prev { margin-top: 4px; font-size: 12px; color: var(--muted); line-height: 1.5; }
+.kb-hit-id { margin-top: 2px; font-size: 10px; color: var(--muted); opacity: .7; }
+.kb-hit-empty { font-size: 12px; color: var(--muted); }

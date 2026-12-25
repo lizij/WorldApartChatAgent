@@ -15,7 +15,7 @@ import { tokenUsage } from './upstream.js';
 import { rewriteCache } from './rewriteCache.js';
 
 /** 重写缓存协议版本：重写 prompt、校验规则或缓存结构变更时必须递增。 */
-const CACHE_VERSION = 3;
+const CACHE_VERSION = 4;
 /** 同一 NPC + 同一请求体的并发重写只打一次上游。 */
 const inflight = new Map();
 
@@ -26,6 +26,9 @@ const SYSTEM_PROMPT = [
   '删改其中与外置设定、外置长期记忆冲突的描述。',
   '',
   '【优先级】外置设定 > 外置长期记忆 > 待处理 system 模块中的全部内容。',
+  '',
+  '【游戏设定知识库（若提供了这一节）】它由当前游戏源文件抽取、与待处理 system 同源，可作核对依据：',
+  '待处理模块与它冲突的描述同样删改，但不得据此新增内容；它不属于外置设定，不改变上面的优先级。',
   '',
   '【契约边界（重要）】',
   '待处理模块里只有 `## 输出格式` 标题下的 **JSON 结构**（字段名、层级、枚举取值）',
@@ -473,10 +476,10 @@ export class RequestRewriter {
    * `systems` 是游戏下发的模块；`extras` 是本工具构造的模块（B 的世界规则 / 角色卡），
    * 它们同样可以对照外置提示词与记忆做删改，但必须保住姓名与身份（由 guard 校验）。
    * 网络/上游错误直接抛出；解析/校验失败通过返回值表达，调用方按模块回退。
-   * @param {{slug?:string, systems:Array<{index:number,content:string}>, extras?:Array<{key:string,content:string,guard?:Function}>, memoryText?:string, promptsText?:string, signal?:AbortSignal}} args
+   * @param {{slug?:string, systems:Array<{index:number,content:string}>, extras?:Array<{key:string,content:string,guard?:Function}>, memoryText?:string, promptsText?:string, knowledgeText?:string, signal?:AbortSignal}} args
    * @returns {Promise<object>}
    */
-  async rewrite({ slug, systems, extras = [], memoryText = '', promptsText = '', signal } = {}) {
+  async rewrite({ slug, systems, extras = [], memoryText = '', promptsText = '', knowledgeText = '', signal } = {}) {
     const started = Date.now();
     const c = this.config.requestRewrite;
     const up = this.config.upstream;
@@ -509,6 +512,7 @@ export class RequestRewriter {
     const baseUrl = upstreamChatUrl(up.baseUrl);
     const promptsHash = sha(promptsText);
     const memoryHash = sha(memoryText);
+    const knowledgeHash = sha(knowledgeText);
     const moduleKeyOf = (content) =>
       sha(
         JSON.stringify({
@@ -520,6 +524,7 @@ export class RequestRewriter {
           content,
           prompts: promptsHash,
           memory: memoryHash,
+          knowledge: knowledgeHash,
         }),
       );
 
@@ -571,6 +576,9 @@ export class RequestRewriter {
           '',
           '【外置长期记忆】',
           memoryText || '（无）',
+          '',
+          '【游戏设定知识库（来自游戏源文件，供核对）】',
+          knowledgeText || '（无）',
           '',
           '【待处理 system 模块（逐条输出，保持 id 与顺序）】',
           blocks.join('\n\n') || '（本次没有需要重写的模块）',

@@ -831,3 +831,31 @@
     data/data_test 恢复补回 0 个缺失、保留 477/11 个运行期写入，校验通过；releases/tts-engines 已就绪跳过复制。
 
 - **0.22.1（2026-12-25）**：澄清 `style_bracket_moved` 的 warning 中文文案 →「回复开头是括号动作，已自动把括号段挪到台词后（避免被游戏判为括号旁白并重答）」。原句易被读成“还被游戏判了”。复核 12-25 日志：6 条 `style_bracket_moved` 之后都没有 `只留下人物…` 的 StyleCorrection 纠正（唯一 seq 32 是赠礼纠正），修复有效；`node --check public/app.js` 通过。
+  **0.22.1 出包（2026-12-25）**：`releases/WorldApartNpcAgent-0.22.1-win-portable.exe`（100,087,056 B，FileVersion/ProductVersion 0.22.1，SHA-256 D6E6B655…02A7B6）；data/data_test 恢复补回 0 个缺失、保留 559/11 个运行期写入，校验通过；releases/tts-engines 已就绪跳过复制。
+
+- **游戏设定知识库 P0（2026-12-26，0.23.0）**：`src/knowledge/` 新增（`whitelist.js` 6 表 + `rule.worldview`+`general_requirements` 逐 key 白名单；`source.js` 读 YooAsset；`build.js` → `data/kb/kb.sqlite`；`recall.js`；`service.js` → `/api/knowledge/status|rebuild|search`）；`config.knowledge.*` 默认关。
+  **测试**：`npm run test:knowledge`（`scripts/test-knowledge.mjs`，临时 WFC_HOME）**14 项 PASS**：build 4529（public 76 / private 4453）、links 4318、aliases 3598、幂等重建、public 别名召回、private same-owner 命中 / 他 owner 归零、开关短路、query 组装、`kb_meta`、假上游 `/api/knowledge/*` + 注入、enabled=false 无 block、worldbookTables 配置/retired 幂等。`node --check` 全过；`npm run build:backend` 423.2kb；`data_test/kb/kb.sqlite` 已构建（4529 条，fingerprint 61b3ac49…，~2.2s）。
+  **第 6–7 轮代码复核**（2026-12-26）：修 5 个 bug —— fingerprint 补 kb_link 拓扑、retired 计数幂等、`worldbookTables` 生效、`node:sqlite` 改延迟 require（Node20 加载不崩）、`patchedZh` null 判断；回归 `test:knowledge` 14 + `test:thinking-effort` 16 + `test:game-editor` ALL PASS。
+  **0.23.0 出包（2026-12-26）**：`releases/WorldApartNpcAgent-0.23.0-win-portable.exe`（100,094,036 B，FileVersion/ProductVersion 0.23.0，SHA-256 F2C67014…117AF）；data/data_test 恢复补回 0 个缺失、保留 559/11 个运行期写入，校验通过；releases/tts-engines 已就绪跳过复制。
+
+- **0.23.1（2026-12-26）**：管理页「记忆与提示词」tab 补「游戏设定知识库」卡片（`kbEnabled` / `kbWorldbook` / `kbPrivate` 开关，`kbTopK` / `kbMaxChars` / `kbMinScore`，状态、重建知识库、测试检索）；`public/app.js` 加 `loadKnowledgeStatus` + 4 个 handler，`activateTab('memory')` 刷新，`originLabel` 已有 `recall: 知识回忆`；`public/style.css` 补 `.origin-recall`。浏览器实测（browser skill）：切 tab 见卡片、0 console error；勾 3 开关保存 → `已建：4529 条（公共 76 / 私人 4453） · 链接 4318 · 指纹 61b3ac49`。`node --check public/app.js` 通过。
+  **0.23.1 出包（2026-12-26）**：`releases/WorldApartNpcAgent-0.23.1-win-portable.exe`（100,095,426 B，FileVersion/ProductVersion 0.23.1，SHA-256 2B82EE49…EA5D53）；data/data_test 恢复补回 0 个缺失、保留 560/11 个运行期写入，校验通过；releases/tts-engines 已就绪跳过复制。
+
+- **0.23.2（2026-12-26）**：修知识库卡片排版 + 文案：`.kb-card` 重新排版（总开关 .switch、`<details>` 高级设置、状态条绿/黄点、结果卡片），状态文案改为「已建 4,529 条：世界书 76 条 · 人物卡 4,453 条」（去「指纹/链接」等术语）；`recall.js` 的 items 增 `title`+`preview`，search 结果由 `0.7 world:sect:2 200 字` 变成「焚天宗 · 相关度 0.7 · 200 字 + 预览」；新增 `.kb-scope/.kb-status-box/.kb-hit*` CSS。浏览器实测：搜「焚天宗」→ 命中 `焚天宗`（0.7 / 200 字 / preview / world:sect:2）；0 console error。
+  **0.23.2 出包（2026-12-26）**：`releases/WorldApartNpcAgent-0.23.2-win-portable.exe`（100,095,577 B，FileVersion/ProductVersion 0.23.2，SHA-256 972F8D53…0F6F4）；data/data_test 恢复补回 0 个缺失、保留 562/11 个运行期写入，校验通过；releases/tts-engines 已就绪跳过复制。
+
+- **0.23.3（2026-12-26）**：修知识库卡片「横向没撑满」——`.kb-card { max-width:980px }` 去掉了，改 `width:100%`（与其它 card 同宽）；浏览器实测（1064 视口）`kb-card` 1013 = 前一张 card 1013，pane 1064，scrollWidth 1064 无溢出。
+  **0.23.3 出包（2026-12-26）**：`releases/WorldApartNpcAgent-0.23.3-win-portable.exe`（100,093,753 B，FileVersion/ProductVersion 0.23.3，SHA-256 708727E4…D8BA）；data/data_test 恢复补回 0 个缺失、保留 562/11 个运行期写入，校验通过；releases/tts-engines 已就绪跳过复制。
+
+- **0.23.4（2026-12-26）**：「赤瑶」检索不到：KB 里是 **赤遥**（遥；`tbquest.taskGroup` 的「筑基-寻找赤瑶」是游戏原文错字）。且测试检索原先不带 slug，看不到 private 卡。→ 搜索框加「NPC 名（可选）」；server `/api/knowledge/search` 无 slug 且公共无命中时把 q 当 NPC 名再试（仅本机管理页）；空结果提示同音字。实测 `q=赤遥`→ `npc:191401:profile`(0.65)+`background`(0.525)；`q=赤瑶`→空+提示。
+  **0.23.4 出包（2026-12-26）**：`releases/WorldApartNpcAgent-0.23.4-win-portable.exe`（100,094,655 B，FileVersion/ProductVersion 0.23.4，SHA-256 F677B441…64B6）；data/data_test 恢复补回 0 个缺失、保留 562/11 个运行期写入，校验通过；releases/tts-engines 已就绪跳过复制。
+
+- **0.23.5（2026-12-26）**：修「请求重写顺序」——按用户指出「先加入知识库，再触发请求重写」：`server.js` 知识召回提前到 `requestRewrite` 前，触发条件 `(memoryText || promptsText || knowledgeText)`；`requestRewriter.rewrite(... knowledgeText)` 新入参，SYSTEM_PROMPT/user 增「【游戏设定知识库（来自游戏源文件，供核对）】」；`CACHE_VERSION 3→4`、cache key 加 knowledgeHash。假 fetch 验证重写请求含知识正文；node --check / 回归全过。
+  **0.23.5 出包（2026-12-26）**：`releases/WorldApartNpcAgent-0.23.5-win-portable.exe`（100,096,454 B，FileVersion/ProductVersion 0.23.5，SHA-256 6086FC61…D7E7）；data/data_test 恢复补回 0 个缺失、保留 571/11 个运行期写入，校验通过；releases/tts-engines 已就绪跳过复制。
+
+- **0.23.6（2026-12-26）**：**知识库召回调优**：① recall 排除 `world.intimacy`/`world.relationlabel`（演出口径/称谓标签，非知识）+ `npc.style`；② `contextText` 去重（本轮 system/memory/prompt 已有的不重复插）；③ FTS 碎片命中须 title 在 query 中；④ alias 命中即跳过 FTS/LIKE；⑤ alias 索引 mtime 内存缓存 + LIKE prepared；⑥ 默认收紧 `recallTopK 8→5` / `recallMaxChars 1200→800` / `minScore .35→.5`。55 条历史回放：命中 55→3（只剩兔娘人物卡 0.65/68 字）、注入 11801→204 字、平均 recall 9.36→5.7ms；`test:knowledge` 14 / `thinking-effort` 16 PASS。
+  **0.23.6 出包（2026-12-26）**：`releases/WorldApartNpcAgent-0.23.6-win-portable.exe`（100,096,492 B，FileVersion/ProductVersion 0.23.6，SHA-256 17DA0E0A…434F8）；data/data_test 恢复补回 0 个缺失、保留 621/11 个运行期写入，校验通过；releases/tts-engines 已就绪跳过复制。
+
+- **0.23.7（2026-12-26）**：**召回调优后复核补丁**：`normalizeKnowledge` 加 `defaultsVersion:2` 一次性迁移（update 不再改回用户值）；rewrite 后按最终 body.messages 重算 contextText 再召回；共演 B context 加全量；context 去重移到候选构建、比较完整 text；app.js 回填/保存默认值改 5/800/.5、minScore 空值不写 0；补 kind/profile 断言。
+  **0.23.7 出包（2026-12-26）**：`releases/WorldApartNpcAgent-0.23.7-win-portable.exe`（100,096,060 B，FileVersion/ProductVersion 0.23.7，SHA-256 F4839E56…E812）；data/data_test 恢复补回 0 个缺失、保留 657/11 个运行期写入，校验通过；releases/tts-engines 已就绪跳过复制。
+  **历史回放模拟（2026-12-26，只读验证）**：`releases/data/logs/details` 12-24/25 共 55 条 NPC 请求 → recallKnowledge 重放：55 条有命中；**15 条含原上下文没有的新增**（如兔娘 profile 3 条、`world:intimacy:0 陌生` 13 条、同义标签等），**40 条只重复原 system/历史**（无差别）；选 10 条对照表见对话/`docs/knowledge-base.md` §10 第12轮。暴露噪声：默认 minScore 下 55/55 都会插块，`world:intimacy:0 陌生` 与剧情相悖 → 待做「本轮已有去重 / 门槛调优」。

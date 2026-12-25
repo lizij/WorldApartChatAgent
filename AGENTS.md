@@ -23,6 +23,7 @@
 | 开发 / 测试 / 打包 / 提交发布全流程 | [docs/dev-workflow.md](docs/dev-workflow.md) |
 | 配置项（全部键、默认值与注意点） | [docs/configuration.md](docs/configuration.md) |
 | NPC 识别、注入优先级与记忆摘要规则 | [docs/memory-rules.md](docs/memory-rules.md) |
+| NPC 记忆与游戏设定知识库 · 完整设计（16 轮复核） | [docs/knowledge-base.md](docs/knowledge-base.md) |
 | 管理接口与日志字段 | [docs/api.md](docs/api.md) |
 | 语音朗读（TTS）方案、引擎选择与界面设计 | [docs/tts.md](docs/tts.md) |
 | 游戏编辑器（世界/人物设定编辑）设计 | [docs/game-editor.md](docs/game-editor.md) |
@@ -371,7 +372,21 @@ data/  或  data_test/
   [docs/ui-polish.md](docs/ui-polish.md)。
   已出包：`releases/WorldApartNpcAgent-0.22.0-win-portable.exe`（100,088,719 B，2026-12-25）。
 - 0.22.1：澄清 `style_bracket_moved` 的 warning 中文文案（避免被读成“游戏又判了”）；0.22.0 的
-  StyleCorrection 修复已由 12-25 日志复核有效。
+  StyleCorrection 修复已由 12-25 日志复核有效。已出包：
+  `releases/WorldApartNpcAgent-0.22.1-win-portable.exe`（100,087,056 B，2026-12-25）。
+- 0.23.0：**游戏设定知识库 P0**（`src/knowledge/`）：从游戏源文件构建 `data/kb/kb.sqlite`
+  （4529 条：public 76 / private 4453，links 4318，aliases 3598）；逐 key 白名单（`rule.worldview` + `general_requirements`）
+  与 6 张世界书表；`node:sqlite` FTS5 trigram 召回（别名 + BM25 + importance → topK 8 / 1200 字 / minScore 0.35，
+  owner 硬隔离，注入在 memory 之前、独立 `knowledgeText`）；`/api/knowledge/status|rebuild|search`；
+  `npm run test:knowledge` 14 项 PASS。详见 [docs/knowledge-base.md](docs/knowledge-base.md)。
+  已出包：`releases/WorldApartNpcAgent-0.23.0-win-portable.exe`（100,094,036 B，FileVersion/ProductVersion 0.23.0，2026-12-26）。
+- 0.23.1：管理页「记忆与提示词」tab 补「游戏设定知识库」卡片（3 开关 + 预算 3 项 + 状态/重建/测试检索）；`public/app.js` 加 `loadKnowledgeStatus` + handlers、`origin-recall` 标签；浏览器实测通过。已出包：`releases/WorldApartNpcAgent-0.23.1-win-portable.exe`（100,095,426 B，2026-12-26）。
+- 0.23.2：知识库卡片排版/文案重做（.switch 总开关、高级设置折叠、状态条、结果卡片）；`recall` items 带 title+preview（搜索结果显示「焚天宗 · 相关度 0.7 · 200 字」）；浏览器实测通过。已出包：`releases/WorldApartNpcAgent-0.23.2-win-portable.exe`（100,095,577 B，2026-12-26）。
+- 0.23.3：修知识库卡片横向没撑满（`.kb-card` 去掉 `max-width:980px` → `width:100%`）；浏览器实测宽 = 其它 card、无横向溢出。已出包：`releases/WorldApartNpcAgent-0.23.3-win-portable.exe`（100,093,753 B，2026-12-26）。
+- 0.23.4：修「赤瑶搜不到」：正名是 **赤遥**（遥，游戏 quest 原文错字）；搜索框加「NPC 名（可选）」+ server 无 slug 无公共命中时把 q 当 NPC 名再试。已出包：`releases/WorldApartNpcAgent-0.23.4-win-portable.exe`（100,094,655 B，2026-12-26）。
+- 0.23.5：修「请求重写顺序」：知识召回提前到 `requestRewrite` 前并传 `knowledgeText` 作对照（trigger 条件加 knowledgeText；SYSTEM_PROMPT/cache key/CACHE_VERSION 4）。已出包：`releases/WorldApartNpcAgent-0.23.5-win-portable.exe`（100,096,454 B，2026-12-26）。
+- 0.23.6：知识库召回调优：排除 intimacy/relationlabel 噪声、contextText 去重、FTS 须 title 命中、alias 缓存+跳查询、默认 5/800/0.5；55 条回放命中 55→3、注入 11801→204 字、avg 9.36→5.7ms。已出包：`releases/WorldApartNpcAgent-0.23.6-win-portable.exe`（100,096,492 B，2026-12-26）。
+- 0.23.7：召回调优后复核补丁：`normalizeKnowledge` 一次性 `defaultsVersion:2` 迁移（update 不再改回用户值）、rewrite 后重算 context 再召回、B context 全量、context 去重前移+全文比较、app 默认值 5/800/.5、补断言。已出包：`releases/WorldApartNpcAgent-0.23.7-win-portable.exe`（100,096,060 B，2026-12-26）。
 
 > 逐条验证证据、修过的缺陷与排障手册见 [docs/verification-log.md](docs/verification-log.md)。
 

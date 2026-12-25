@@ -74,12 +74,13 @@ export function sanitizeActorText(text, name) {
 
 /**
  * 组装配角请求的 messages。
- * @param {{card:object, memoryText:string, scene:string, gameTime:string, presentNames:string[],
+ * @param {{card:object, memoryText:string, knowledgeText?:string, scene:string, gameTime:string, presentNames:string[],
  *          transcript:string, playerText:string, globalPrompt:string, npcPrompt:string}} args
  */
 export function buildActorMessages({
   card,
   memoryText = '',
+  knowledgeText = '',
   scene = '',
   gameTime = '',
   presentNames = [],
@@ -97,6 +98,7 @@ export function buildActorMessages({
     '【你的角色】',
     renderCard(card),
     '',
+    knowledgeText || '',
     '【你的长期记忆】',
     memoryText || '（暂无）',
     '',
