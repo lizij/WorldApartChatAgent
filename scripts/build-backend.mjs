@@ -18,4 +18,15 @@ await build({
   logLevel: 'info',
 });
 
-console.log('[build] dist/backend.cjs 已生成');
+// mili-tts 的 worker_threads 入口（src/tts/mili.js 会按路径找 dist/mili-worker.cjs）
+await build({
+  entryPoints: [path.join(root, 'src', 'tts', 'mili-worker.mjs')],
+  outfile: path.join(root, 'dist', 'mili-worker.cjs'),
+  bundle: true,
+  platform: 'node',
+  format: 'cjs',
+  target: 'node20',
+  logLevel: 'info',
+});
+
+console.log('[build] dist/backend.cjs 与 dist/mili-worker.cjs 已生成');

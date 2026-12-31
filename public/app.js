@@ -668,7 +668,7 @@ async function ttsPreview(gender) {
   const voice = sel && sel.value ? sel.value : null;
   const info = ttsAllVoices.find((v) => v.id === voice);
   const cloud = info && info.kind === 'cloud';
-  setTtsStatus(cloud ? '云端合成中…' : info && info.engine === 'kokoro' ? 'Kokoro 合成中…（首次较慢）' : '合成中…');
+  setTtsStatus(cloud ? '云端合成中…' : info && info.engine === 'mili' ? 'mili-tts 合成中…' : '合成中…');
   try {
     const r = await fetch('/api/tts/preview', {
       method: 'POST',
@@ -722,9 +722,8 @@ let ttsVoicesLoaded = false;
 let ttsAllVoices = [];
 /** 当前保存的两套音色（统一 ID）。 */
 let ttsConfigVoices = { male: '', female: '' };
-/** 各引擎状态（Kokoro 安装、云端配置）。 */
-let ttsEngines = { kokoro: {}, deepseek: {}, windows: {} };
-let ttsInstallTimer = null;
+/** 各引擎状态（mili-tts、云端配置）。 */
+let ttsEngines = { mili: {}, deepseek: {}, windows: {} };
 
 /** 音色选项的显示文案：引擎 + 本地/云端 + 名称。 */
 function voiceOptionText(v) {
@@ -737,7 +736,7 @@ function voiceOptionText(v) {
  * 填充「男声/女声音色」两个下拉。
  *
  * 音色是统一 ID（`<引擎>:<音色>`），所以本地与云端可以混搭：
- * 男声选 Kokoro、女声选 DeepSeek 这种组合是合法的。
+ * 男声选 Windows、女声选 mili-tts 或 DeepSeek 这种组合是合法的。
  * 按引擎分组（optgroup），并把来源标在每一项上。
  * 不可用的音色**保留在列表里但置灰**，而不是隐藏——让用户看出"我配过它，现在不可用"。
  */
@@ -810,7 +809,7 @@ function renderVoiceSelects() {
       sel.value = wanted;
       sel.dataset.unavailable = wanted;
     } else if (wanted) {
-      // 完全不在清单里（比如 Kokoro 被换掉）→ 显式标为失效
+      // 完全不在清单里（比如旧引擎已下线）→ 显式标为失效
       const o = document.createElement('option');
       o.value = wanted;
       o.textContent = `${wanted.split(':').pop()}（已失效，请重选）`;
@@ -876,14 +875,8 @@ async function loadTtsEngines(force = false) {
       female: d.current?.female || '',
     };
 
-    const k = ttsEngines.kokoro || {};
-    if (k.downloadBytes) {
-      const dlMb = Math.round(k.downloadBytes / 1048576);
-      if ($('#ttsKokoroSize')) $('#ttsKokoroSize').textContent = String(dlMb);
-    }
-
     renderVoiceSelects();
-    renderKokoroState(k.state);
+    renderMiliState(ttsEngines.mili || {});
     renderCloudState();
 
     const notice = $('#ttsNotice');
@@ -949,93 +942,17 @@ function syncCloudSummary() {
 }
 
 
-/** Kokoro 安装状态：未安装时显示下载按钮，已安装时只留一句提示。 */
-function renderKokoroState(state) {
-  const statusEl = $('#ttsKokoroStatus');
-  const installRow = $('#ttsInstallRow');
-  const progEl = $('#ttsInstallProgress');
-  if (!statusEl) return;
-
-  // 音色下拉与安装状态相关（未安装时 kokoro 不可选）
-  renderVoiceSelects();
-
-  const running = !!state?.running;
-  const k = ttsEngines.kokoro || {};
-  if (k.installed) {
-    // 已安装显示**实际占用**（159 MB），不是下载量（162 MB，含已删除的压缩包）
-    const mb = Math.round((k.bytes || 0) / 1048576);
-    statusEl.value = mb ? `已就绪（占用 ${mb} MB）` : '已就绪';
-    if (installRow) installRow.hidden = true;
-    if (progEl) progEl.hidden = true;
-  } else if (running) {
-    statusEl.value = '下载中…';
-    if (installRow) installRow.hidden = true;
-    if (progEl) progEl.hidden = false;
-    paintProgress(state);
-  } else {
-    statusEl.value = state?.error ? '安装失败' : '未安装';
-    if (installRow) installRow.hidden = false;
-    if (progEl) progEl.hidden = true;
-    // 失败后清掉进度条残留，避免下次显示上一次的百分比
-    if (progEl && state?.error) {
-      const fill = $('#ttsBarFill');
-      if (fill) fill.style.width = '0%';
-    }
-    const hintEl = $('#ttsEngineHint');
-    if (hintEl && state?.error) hintEl.textContent = '上次安装失败：' + state.error;
-  }
+/** mili-tts 内置引擎状态（随包预置，无下载）。 */
+function renderMiliState(state) {
+  const el = $('#ttsMiliStatus');
+  if (!el) return;
+  const bytes = Number(state?.bytes) || 0;
+  if (state?.installed || state?.ready) {
+    el.value = bytes ? `已就绪（占用 ${(bytes / 1048576).toFixed(1)} MB）` : '已就绪';
+  } else { el.value = '未安装（tts-engines/mili 缺失）'; }
+  const hintEl = $('#ttsEngineHint');
+  if (hintEl) hintEl.textContent = (state?.installed || state?.ready) ? '' : '请确认 tts-engines/mili 目录文件完整';
 }
-
-function paintProgress(state) {
-  const total = Number(state?.totalBytes) || 1;
-  const done = Number(state?.doneBytes) || 0;
-  const pct = Math.min(100, Math.round((done / total) * 100));
-  const fill = $('#ttsBarFill');
-  if (fill) fill.style.width = pct + '%';
-  const detail = $('#ttsInstallDetail');
-  if (detail) {
-    const speed = Number(state?.speedBps) || 0;
-    const speedTxt = speed > 0 ? (speed / 1048576).toFixed(2) + ' MB/s' : '—';
-    const left = speed > 0 ? Math.max(1, Math.round((total - done) / speed)) : 0;
-    detail.textContent = `${state?.step || '准备中'} · ${pct}% (${(done / 1048576).toFixed(0)}/${(total / 1048576).toFixed(0)} MB) · ${speedTxt}${left ? ' · 剩余约 ' + left + ' 秒' : ''}`;
-  }
-}
-
-/** 轮询安装进度。 */
-function pollInstall() {
-  if (ttsInstallTimer) return;
-  ttsInstallTimer = setInterval(async () => {
-    try {
-      const s = await api('/api/tts/install');
-      renderKokoroState(s.state);
-      if (!s.state?.running) {
-        clearInterval(ttsInstallTimer);
-        ttsInstallTimer = null;
-        if (s.installed) {
-          await loadTtsEngines(true);
-          setTtsStatus('Kokoro 已就绪，可在「音色引擎」里切换');
-        } else if (s.state?.error) {
-          setTtsStatus('安装失败：' + s.state.error, true);
-        }
-      }
-    } catch {
-      clearInterval(ttsInstallTimer);
-      ttsInstallTimer = null;
-    }
-  }, 800);
-}
-
-$('#ttsInstall')?.addEventListener('click', async () => {
-  $('#ttsInstallMsg').textContent = '正在启动下载…';
-  try {
-    await api('/api/tts/install', { method: 'POST' });
-    $('#ttsInstallMsg').textContent = '';
-    renderKokoroState({ running: true, doneBytes: 0, totalBytes: (ttsEngines.kokoro || {}).downloadBytes || 1, step: '准备中' });
-    pollInstall();
-  } catch (err) {
-    $('#ttsInstallMsg').textContent = '启动失败：' + String(err.message || err);
-  }
-});
 
 // 音色变化时刷新「含云端音色」的提示
 $('#ttsVoiceMale')?.addEventListener('change', updateTtsCloudNotice);
@@ -1553,7 +1470,7 @@ function activateTab(name, { remember = true } = {}) {
   if (pane) pane.classList.add('active');
   if (key === 'npcs') {
     loadNpcs();
-    // NPC 详情里有「Kokoro 专属音色」下拉，需要音色清单才能渲染；
+    // NPC 详情里有「专属音色」下拉，需要音色清单才能渲染；
     // 已加载过时 loadTtsEngines 会直接返回，不会重复枚举。
     loadTtsEngines();
   }
@@ -1709,16 +1626,16 @@ const ERROR_TEXT_LABELS = {
   cast_actor_failed: '配角请求失败',
   summary_failed: '记忆压缩失败',
   tts_no_voice: '系统里没有可用的中文语音，请在 Windows 设置里添加',
-  tts_timeout: '语音合成超时（系统语音 20 秒 / Kokoro 180 秒）',
+  tts_timeout: '语音合成超时（系统语音 20 秒 / mili-tts 120 秒）',
   tts_powershell_failed: '调用系统语音失败（可能被安全策略拦截）',
   tts_empty_text: '这条回复里没有可朗读的文字',
   tts_empty_audio: '系统语音返回了空音频（文本可能全是符号）',
   tts_stopping: '程序正在退出，已跳过朗读',
   not_plain_text: '回复里没有可朗读的纯文本',
   empty_text: '这条回复里没有可朗读的文字',
-  // Kokoro 引擎
-  kokoro_failed: 'Kokoro 合成失败（不会改用其它音色）',
-  kokoro_not_installed: 'Kokoro 引擎尚未安装（不会改用系统语音）',
+  // mili-tts 引擎
+  mili_failed: 'mili-tts 合成失败（不会改用其它音色）',
+  mili_not_installed: 'mili-tts 引擎文件缺失（不会改用系统语音）',
   engine_unavailable: '你选择的引擎不可用，朗读已跳过（不会改用其它音色）',
   voice_unavailable: '所选音色不可用，朗读已跳过（不会改用其它音色）',
   engine_not_installed: '这个语音引擎还没安装，请先在「对话增强 → 语音朗读」里下载',
@@ -2239,7 +2156,7 @@ function renderLog(rec) {
     // 成功的朗读只落盘、不进界面；能走到这里的只有失败，所以按异常渲染
     const what = rec.action === 'preview' ? '试听' : rec.action === 'install' ? '引擎安装' : rec.action === 'cloud_test' ? '云端连接测试' : '朗读';
     const engineTag =
-      rec.engineLabel || (rec.engine === 'kokoro' ? 'Kokoro' : rec.engine === 'windows' ? 'Windows 语音' : rec.engine === 'deepseek' ? 'DeepSeek（云端）' : '');
+      rec.engineLabel || (rec.engine === 'mili' ? 'mili-tts' : rec.engine === 'windows' ? 'Windows 语音' : rec.engine === 'deepseek' ? 'DeepSeek（云端）' : '');
     // 音色：优先显示友好名，退回原始 ID
     const voiceTag = rec.voiceLabel || rec.voice || '';
     body = `<div class="log-line warn">${esc(rec.slug || '')} ${what}失败</div>
@@ -2629,7 +2546,7 @@ async function loadNpcDetail(slug, name) {
     const info = ttsAllVoices.find((v) => v.id === pickedId);
     const rateRaw = $('#npcVoiceRate').value.trim();
     const pitchRaw = $('#npcVoicePitch').value.trim();
-    setTtsStatus(info && info.kind === 'cloud' ? '云端合成中…' : info && info.engine === 'kokoro' ? 'Kokoro 合成中…（首次较慢）' : '合成中…');
+    setTtsStatus(info && info.kind === 'cloud' ? '云端合成中…' : info && info.engine === 'mili' ? 'mili-tts 合成中…' : '合成中…');
     try {
       const r = await fetch('/api/tts/preview', {
         method: 'POST',

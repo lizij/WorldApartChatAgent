@@ -4,7 +4,7 @@
  *
  * 引擎（音色 ID 形如 `<engine>:<voice>`）：
  *   windows  — 系统自带 WinRT 语音（零下载、极快）
- *   kokoro   — sherpa-onnx + Kokoro-82M int8（需下载约 159 MB，音质最好但慢）
+ *   mili     — mili-tts 内置本地神经语音（4.5M/音色，24 kHz，中文女声：linxi / suqing）
  *   deepseek — 云端 DeepSeek TTS（联网、按字符计费、首音约 1 秒）
  *
  * 任一引擎不可用或合成失败时**都不换音色**：直接返回错误，
@@ -14,17 +14,18 @@
 import { buildSpeechText } from './text.js';
 import { readVoice, saveVoice, isVoiceEnabled, detectGender, listVoices } from './voice.js';
 import * as windowsEngine from './synth.js';
-import * as kokoroEngine from './kokoro.js';
+import * as miliEngine from './mili.js';
 import * as cloudEngine from './cloud.js';
 import * as registry from './engine.js';
-import { install as installKokoro, status as kokoroStatus, installState } from './install.js';
 
 export { listVoices, readVoice, saveVoice, isVoiceEnabled, buildSpeechText, detectGender };
-export { installKokoro, kokoroStatus, installState };
-export const KOKORO_VOICES = kokoroEngine.KOKORO_VOICES;
+export const MILI_VOICES = miliEngine.MILI_VOICES;
 export const DEEPSEEK_VOICES = cloudEngine.DEEPSEEK_VOICES;
-export const isKokoroInstalled = kokoroEngine.isInstalled;
-export const synthesizeKokoro = kokoroEngine.synthesize;
+export const isMiliInstalled = miliEngine.isInstalled;
+export const synthesizeMili = miliEngine.synthesize;
+export function miliStatus() {
+  return { installed: miliEngine.isInstalled(), bytes: miliEngine.engineBytes(), engineDir: miliEngine.ENGINE_DIR };
+}
 /** Windows 引擎的合成入口（试听/调试用；日常朗读走 speak()）。 */
 export const synthesize = windowsEngine.synthesize;
 
@@ -51,12 +52,12 @@ export function engineLabel(id) {
 
 export function shutdown() {
   windowsEngine.shutdown();
-  kokoroEngine.shutdown();
+  miliEngine.shutdown();
 }
 
 export function reset() {
   windowsEngine.reset();
-  kokoroEngine.reset();
+  miliEngine.reset();
 }
 
 /** 该 NPC 的性别与依据：逐 NPC 指定优先，其次 detectGender，最后 defaultGender。 */

@@ -1,0 +1,40 @@
+{
+ "yomi": {
+  "name": "bin/yomi-fe32d8f5f5.gguf",
+  "size": 1969088
+ },
+ "trunk": {
+  "name": "bin/trunk-7d906c8c84.gguf",
+  "size": 5067648
+ },
+ "voices": [
+  {
+   "voice": "linxi",
+   "file": {
+    "name": "bin/linxi-7165b0314f.film.gguf",
+    "size": 128992
+   }
+  },
+  {
+   "voice": "suqing",
+   "file": {
+    "name": "bin/suqing-0bda8bbb64.film.gguf",
+    "size": 128992
+   }
+  }
+ ],
+ "simd": {
+  "wasm": {
+   "name": "bin/simd-612e7b20b9.wasm",
+   "size": 4626604
+  },
+  "glue": "bin/simd-bd991ea44e.js"
+ },
+ "relaxed": {
+  "wasm": {
+   "name": "bin/relaxed-02804c0f33.wasm",
+   "size": 4629786
+  },
+  "glue": "bin/relaxed-bd991ea44e.js"
+ }
+}

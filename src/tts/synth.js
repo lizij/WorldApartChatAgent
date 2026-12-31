@@ -102,7 +102,7 @@ function release() {
 }
 
 /**
- * 读 WAV 里 data 块的长度（实现在 util.js，与 Kokoro 共用）。
+ * 读 WAV 里 data 块的长度（实现在 util.js，与 mili 共用）。
  */
 
 /**

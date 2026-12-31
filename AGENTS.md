@@ -26,6 +26,8 @@
 | NPC 记忆与游戏设定知识库 · 完整设计（16 轮复核） | [docs/knowledge-base.md](docs/knowledge-base.md) |
 | 管理接口与日志字段 | [docs/api.md](docs/api.md) |
 | 语音朗读（TTS）方案、引擎选择与界面设计 | [docs/tts.md](docs/tts.md) |
+| NeuTTS Mini 1 替换 Kokoro · 可行性评估 | [docs/neutts-mini.md](docs/neutts-mini.md) |
+| mili-tts 替换 Kokoro · 完整方案评估（定案） | [docs/mili-tts.md](docs/mili-tts.md) |
 | 游戏编辑器（世界/人物设定编辑）设计 | [docs/game-editor.md](docs/game-editor.md) |
 | 管理页排版与文案优化 · 方案评估 | [docs/ui-polish.md](docs/ui-polish.md) |
 | 思考强度设置（替代禁用思考链）· 方案评估 | [docs/thinking-effort.md](docs/thinking-effort.md) |
@@ -210,14 +212,14 @@ WorldApartProject/
 │  │  └─ merge.js             # 台词 JSON 转义 + 流内插入（content 内）
 │  ├─ locks.js                # 按 NPC 串行队列
 │  ├─ log.js                  # 环形缓冲（SSE 推送）+ 按天 JSONL
-│  ├─ tts/                    # 语音朗读（Windows 内置语音 + 可选 Kokoro 神经语音）
+│  ├─ tts/                    # 语音朗读（Windows 内置语音 + 内置 mili-tts 神经语音 + DeepSeek 云端）
 │  │  ├─ text.js              # JSON 兜底解包 → 去 markdown → 按模式抽取 → 按句截断
 │  │  ├─ voice.js             # 系统语音枚举（10min 缓存）、音色解析、逐 NPC 设置、性别判定
 │  │  ├─ synth.js             # Windows：PowerShell + WinRT 合成（并发 2 / 20s 超时 / LRU / 可 kill）
-│  │  ├─ kokoro.js            # Kokoro：sherpa-onnx 子进程合成（单并发 / 180s 超时 / LRU）
+│  │  ├─ mili.js              # mili-tts：worker_threads + 官方 web wasm（单并发 / 120s 超时 / LRU）
+│  │  ├─ mili-worker.mjs      # mili-tts worker_threads 入口：加载 wasm bundle（simd/relaxed）
 │  │  ├─ cloud.js             # 云端引擎：DeepSeek TTS / 流式 WAV 修复 / 磁盘缓存
 │  │  ├─ engine.js            # 引擎注册表：统一音色 ID `<引擎>:<音色>`、清单聚合、按 ID 派发
-│  │  ├─ install.js           # Kokoro 下载器（hf-mirror + GitHub 镜像 / 断点续传 / SHA-256）
 │  │  ├─ util.js              # 共用：临时目录、WAV 校验、数值归一化
 │  │  └─ index.js             # 门面：清洗 → 按音色 ID 派发 → 合成；失败只报错，不换音色
 │  └─ memory/
@@ -230,23 +232,17 @@ WorldApartProject/
 
 运行时数据：**正式档目录名 `data/`，测试档 `data_test/`**（CLI 与便携版同样规则）。
 开发态位于项目根，便携版位于 exe 同级；两档结构一致、内容完全隔离。
-**语音引擎不在这里**：Kokoro 运行时与模型（约 159 MB）放在 **exe 同层的 `tts-engines/`**，
-由正式档与测试档共用，避免切档重复下载（见 [docs/tts.md](docs/tts.md) §14.5）。
+**语音引擎不在这里**：mili-tts 运行时与模型（约 16.6 MB，`tts-engines/mili/`）放在 **exe 同层的 `tts-engines/`**，
+由正式档与测试档共用（见 [docs/mili-tts.md](docs/mili-tts.md)）。
 
-> **启动即检测**：程序启动时检查 `tts-engines/kokoro/` 是否齐备（10 个文件），
-> 齐备则 `kokoroInstalled=true`、无需任何下载；缺任一文件视为未安装，此时若配置仍是 kokoro，
+> **启动即检测**：程序启动时检查 `tts-engines/mili/` 的 `files.json` 列出文件是否齐备；
+> 齐备则 `miliInstalled=true`、无需任何下载；缺任一文件视为未安装，此时若配置仍是 mili，
 > 朗读会报错跳过而**不**改用系统语音（选定的音色不得被替换，见 [docs/tts.md](docs/tts.md) §19）。
-> 启动横幅与管理页都会显示引擎状态。
+> 启动横幅与管理页都会显示引擎状态。`tts.voices.female` 默认 `mili:linxi`、`mili:suqing` 也可选。
 >
-> **预置分发**：源码根的 `tts-engines/`（**已入库**，约 159 MB）+ `npm run dist:win` 会自动同步到
+> **预置分发**：源码根的 `tts-engines/`（**已入库**，约 16.6 MB）+ `npm run dist:win` 会自动同步到
 > `releases/tts-engines/`（exe 同层）；`node workshop/publish.mjs` 再把它一并打进工坊内容包，
-> 玩家订阅后开箱即可用 Kokoro，无需联网下载。
->
-> **模型为什么是分片**：`model.int8.onnx` 单个 108.91 MiB，**超过 GitHub 单文件 100 MiB 硬限制**
-> （超了直接拒绝 push）。因此仓库里存两个 <100 MiB 的分片 `model.int8.onnx.part00/01`，
-> 拼出的完整文件被 `.gitignore` 排除；`src/tts/assemble.js` 在首次检查引擎时自动拼回，
-> `dist.mjs` / `publish.mjs` 复制前也会先拼。`.gitattributes` 对 `tts-engines/**` 禁用换行转换，
-> 避免 lexicon 被 CRLF 改写导致 sha256 校验失败。
+> 玩家订阅后开箱即可用 mili-tts，无需联网下载。
 
 ```
 data/  或  data_test/
@@ -390,6 +386,7 @@ data/  或  data_test/
 - 0.23.6：知识库召回调优：排除 intimacy/relationlabel 噪声、contextText 去重、FTS 须 title 命中、alias 缓存+跳查询、默认 5/800/0.5；55 条回放命中 55→3、注入 11801→204 字、avg 9.36→5.7ms。已出包：`releases/WorldApartNpcAgent-0.23.6-win-portable.exe`（100,096,492 B，2026-12-26）。
 - 0.23.7：召回调优后复核补丁：`normalizeKnowledge` 一次性 `defaultsVersion:2` 迁移（update 不再改回用户值）、rewrite 后重算 context 再召回、B context 全量、context 去重前移+全文比较、app 默认值 5/800/.5、补断言。已出包：`releases/WorldApartNpcAgent-0.23.7-win-portable.exe`（100,096,060 B，2026-12-26）。
 - 0.24.0：**实验性功能正式化 + 知识库归位**：原 3 个实验性功能（多 NPC 共演 / 请求重写 / 语音朗读）转正式并集中到新「对话增强」一级 tab（页内 3 节子导航）；游戏设定知识库移入「实验功能」页（加「实验性」tag、默认不启用）；默认值按 release/data 对齐 5 项（reasoningEffort low / includeUsage true / requestRewrite.cache.mode exact / coStarWritesMemory true / tts.voices.female deepseek:stella）；7 个一级 tab。`test:thinking-effort` 16（改默认断言）/ `test:knowledge` 14 / `test:game-editor` 全过，浏览器实测通过。已出包：`releases/WorldApartNpcAgent-0.24.0-win-portable.exe`（100,097,285 B，FileVersion/ProductVersion 0.24.0，2027-01-01，SHA-256 72489071…DB933A）。 便携版 --test 冒烟通过。
+- 0.25.0：**mili-tts 内置引擎替换 Kokoro**：`src/tts/mili.js` + `src/tts/mili-worker.mjs`（worker_threads + 官方 web wasm，`mili:linxi` 林溪 / `mili:suqing` 苏晴，24 kHz，16.6 MB）；`tts.voices.female` 默认 `mili:linxi`，Kokoro 下线（旧 `kokoro:*` 提示重选，不静默换音色）；删 `tts-engines/kokoro` 与 `/api/tts/install`。`npm run test:mili-tts` 20 项 ALL PASS。已出包：`releases/WorldApartNpcAgent-0.25.0-win-portable.exe`（100,095,728 B，2027-01-01）。
 
 > 逐条验证证据、修过的缺陷与排障手册见 [docs/verification-log.md](docs/verification-log.md)。
 

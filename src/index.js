@@ -4,7 +4,7 @@
  * 桌面（Electron）入口见 electron/main.cjs。
  */
 import { createApp } from './app.js';
-import { kokoroStatus } from './tts/index.js';
+import { miliStatus } from './tts/index.js';
 
 const app = createApp();
 const IS_TEST = process.env.WFC_TEST === '1' || process.argv.includes('--test');
@@ -12,11 +12,11 @@ const IS_TEST = process.env.WFC_TEST === '1' || process.argv.includes('--test');
 app
   .start()
   .then((cfg) => {
-    // 启动即检查 exe 同层是否已有语音引擎：有就直接可用，无需再下载
-    const k = kokoroStatus();
+    // 启动即检查 exe 同层是否已有内置的 mili-tts 引擎
+    const k = miliStatus();
     const engineLine = k.installed
-      ? `语音引擎 : 已就绪（Kokoro ${(k.bytes / 1048576).toFixed(0)} MB，目录 ${k.engineDir}）`
-      : '语音引擎 : 仅 Windows 自带语音（Kokoro 可在管理页按需下载）';
+      ? `语音引擎 : 已就绪（mili-tts ${(k.bytes / 1048576).toFixed(1)} MB，目录 ${k.engineDir}）`
+      : '语音引擎 : 仅 Windows 自带语音（mili-tts 引擎文件缺失：tts-engines/mili）';
     const banner = [
       '============================================================',
       '  《不问凡尘》外置 AI NPC 对话 Agent  v' + cfg.version + (IS_TEST ? '  [测试档]' : ''),
@@ -48,7 +48,7 @@ app
       host: cfg.server.host,
       port: cfg.server.port,
       firstRun: app.config.firstRun,
-      kokoroInstalled: k.installed,
+      miliInstalled: k.installed,
     });
   })
   .catch((err) => {

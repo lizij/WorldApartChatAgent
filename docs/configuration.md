@@ -29,14 +29,13 @@
 | `multiNpc.transcriptTurns/skipOnTask/autoExitIdleMs` | 共享对话条数（8）/ **真任务轮**退化单人戏（`## 任务：X` 的标题既不是“闲聊”也不是“话题闲聊”时才算；`本次话题`/`收尾判定` 属于话题闲聊，不退化）/ 超时清场（默认 **120 分钟**，管理页按分钟填写） |
 | `multiNpc.actorTailWaitMs/actorMaxTokens/actorTimeoutMs` | 主角先说完时等待配角的上限（3s）/ 配角输出上限（300 tokens）/ 配角调用超时（20s） |
 | `tts.enabled` | 语音朗读总开关（默认 `false`）。开启后管理页对每条新到的 NPC 回复自动调用系统语音朗读。**关闭时不合成、不启动任何子进程**；历史回复不补播（日志里点 ▶ 可手动朗读）。声音由管理页播放，关窗即停 |
-| `tts.voices.male` / `tts.voices.female` | 全局男 / 女音色，**统一 ID 格式 `<引擎>:<音色>`**，例如 `windows:Microsoft Huihui`、`kokoro:zf_xiaoyi`、`deepseek:stella`。**两者可以来自不同引擎**（男声本地 + 女声云端）。**配了就必须用它**：取不到或引擎不可用时报错跳过本条朗读，绝不换成别的音色或别的引擎（见 [tts.md](tts.md) §19）。旧版的裸音色名会自动迁移（见 [tts.md](tts.md) §20.1） ||
-| `tts.kokoro.threads` | Kokoro 合成线程数（默认 4，范围 1~8）。实测 4 最优：8 无提升，16/32 反而更慢 |
+| `tts.voices.male` / `tts.voices.female` | 全局男 / 女音色，**统一 ID 格式 `<引擎>:<音色>`**，例如 `windows:Microsoft Huihui`、`mili:linxi`、`mili:suqing`、`deepseek:stella`。**两者可以来自不同引擎**（男声本地 + 女声云端）。**配了就必须用它**：取不到或引擎不可用时报错跳过本条朗读，绝不换成别的音色或别的引擎（见 [tts.md](tts.md) §19）。旧版的裸音色名会自动迁移（见 [tts.md](tts.md) §20.1） ||
 | `tts.cloud.deepseek.mode` | `auto`（默认）= 上游 Provider 是 DeepSeek 时**自动复用**它的地址与 Key / `manual` = 始终用下面的独立配置（见 [tts.md](tts.md) §20.3） |
 | `tts.cloud.deepseek.baseUrl` / `apiKey` | 云端引擎的独立配置。`mode=auto` 且上游就是 DeepSeek 时这两项可留空 |
 | `tts.cloud.deepseek.timeoutMs` | 云端合成超时（默认 60000，范围 5000~300000） |
 | `tts.readMode` | `all` 全部内容（含旁白）/ `dialogue` 只读引号内的对白；`dialogue` 抽不到引号时自动回退 `all` 并在界面提示 |
 | `tts.skipActions` | `all` 模式下是否跳过 `（…）`/`(…)` 动作描写（默认 `true`）。2026-11 游戏契约已改为 `content` 只写台词，该开关主要服务于旧日志与自建提示词场景 |
-| `tts.voices.male` / `tts.voices.female` | 全局男 / 女音色（默认 `windows:Microsoft Kangkang` / `deepseek:stella`）。**配了就必须用它**：取不到（语音被卸载或换了语言包）时报错跳过本条朗读，不会挑同性别或第一个系统语音顶上（见 [tts.md](tts.md) §19） |
+| `tts.voices.male` / `tts.voices.female` | 全局男 / 女音色（默认 `windows:Microsoft Kangkang` / `mili:linxi`）。**配了就必须用它**：取不到（语音被卸载或换了语言包）时报错跳过本条朗读，不会挑同性别或第一个系统语音顶上（见 [tts.md](tts.md) §19） |
 | `tts.defaultGender` | 性别判定失败时用哪个音色（`female`/`male`，默认 `female`）。性别取自游戏下发的「身份」字段，见 [tts.md](tts.md) §21 |
 | `tts.rate` / `tts.pitch` | 合成语速（0.5~3）/ 音调（0.5~2），默认 1.0；逐 NPC 可覆盖 |
 | `tts.volume` | **播放音量**（0~1，默认 0.8）：只在页面 `<audio>.volume` 生效，不参与合成、不进缓存 |

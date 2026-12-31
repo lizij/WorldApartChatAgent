@@ -62,10 +62,8 @@ import {
   detectGender,
   reset as ttsReset,
   shutdown as ttsShutdown,
-  installKokoro,
-  kokoroStatus,
-  isKokoroInstalled,
-  KOKORO_VOICES,
+  MILI_VOICES,
+  isMiliInstalled,
   DEEPSEEK_VOICES,
   ENGINE_LABEL,
   pickVoice,
@@ -507,7 +505,7 @@ export function createServer({ config, logger, getPortFallback = null }) {
           // 音色是统一 ID（<引擎>:<音色>），不再有"全局引擎"概念
           voices: { male: c.tts.voices.male, female: c.tts.voices.female },
           engines: engineStatus(c),
-          kokoroInstalled: isKokoroInstalled(),
+          miliInstalled: isMiliInstalled(),
           readMode: c.tts.readMode,
           skipActions: !!c.tts.skipActions,
           defaultGender: c.tts.defaultGender,
@@ -914,12 +912,12 @@ export function createServer({ config, logger, getPortFallback = null }) {
             if (!sys.some((x) => x.name === parsed.voice)) {
               return sendJsonError(res, 400, 'voice_unavailable', `系统里没有这个音色: ${parsed.voice}`);
             }
-          } else if (parsed.engine === 'kokoro') {
-            if (!KOKORO_VOICES.some((x) => x.name === parsed.voice)) {
-              return sendJsonError(res, 400, 'bad_request', `未知的 Kokoro 音色: ${parsed.voice}`);
+          } else if (parsed.engine === 'mili') {
+            if (!MILI_VOICES.some((x) => x.name === parsed.voice)) {
+              return sendJsonError(res, 400, 'bad_request', `未知的 mili-tts 音色: ${parsed.voice}`);
             }
-            if (!isKokoroInstalled()) {
-              return sendJsonError(res, 400, 'engine_not_installed', 'Kokoro 引擎尚未安装，请先在「对话增强 → 语音朗读」里下载');
+            if (!isMiliInstalled()) {
+              return sendJsonError(res, 400, 'engine_not_installed', 'mili-tts 引擎文件缺失（tts-engines/mili），请确认完整包');
             }
           } else if (parsed.engine === 'deepseek') {
             if (!DEEPSEEK_VOICES.some((x) => x.id === parsed.voice)) {
@@ -932,13 +930,6 @@ export function createServer({ config, logger, getPortFallback = null }) {
           }
           safe.tts.voices[g] = parsed.id;
         }
-      }
-
-      // Kokoro 引擎参数（音色已并入 voices，这里只剩 threads）
-      if (t.kokoro && typeof t.kokoro === 'object') {
-        safe.tts.kokoro = {};
-        const th = intIn(t.kokoro.threads, 1, 8);
-        if (th !== undefined) safe.tts.kokoro.threads = th;
       }
 
       // 云端引擎配置
@@ -1334,8 +1325,7 @@ export function createServer({ config, logger, getPortFallback = null }) {
   async function handleTtsVoices(req, res, url) {
     const force = url.searchParams.get('refresh') === '1';
     const c = cfg();
-    const kstatus = kokoroStatus();
-    // 一次性拿到所有引擎的音色（Windows / Kokoro / DeepSeek），每项自带引擎来源与可用性
+    // 一次性拿到所有引擎的音色（Windows / mili-tts / DeepSeek），每项自带引擎来源与可用性
     const all = await listAllVoices(c, { force });
     const cloud = resolveCloudConfig(c);
     res.setHeader('content-type', 'application/json; charset=utf-8');
@@ -1355,14 +1345,12 @@ export function createServer({ config, logger, getPortFallback = null }) {
         },
         engines: {
           windows: { label: ENGINE_LABEL.windows, kind: 'local', ready: all.some((v) => v.engine === 'windows' && v.available) },
-          kokoro: {
-            label: ENGINE_LABEL.kokoro,
+          mili: {
+            label: ENGINE_LABEL.mili,
             kind: 'local',
-            installed: kstatus.installed,
-            bytes: kstatus.bytes,
-            downloadBytes: kstatus.downloadBytes,
-            threads: c.tts.kokoro.threads,
-            state: kstatus.state,
+            installed: isMiliInstalled(),
+            ready: all.some((v) => v.engine === 'mili' && v.available),
+            bytes: engineStatus(c).mili.bytes,
           },
           deepseek: {
             label: ENGINE_LABEL.deepseek,
@@ -1381,32 +1369,6 @@ export function createServer({ config, logger, getPortFallback = null }) {
           : '没有可用的音色。请在 Windows「设置 → 时间和语言 → 语音」里添加中文语音包，或配置云端引擎。',
       }),
     );
-  }
-
-  /** 安装 Kokoro 引擎（后台执行，前端轮询 /api/tts/install）。 */
-  async function handleTtsInstall(req, res) {
-    if (isKokoroInstalled()) {
-      res.setHeader('content-type', 'application/json; charset=utf-8');
-      return res.end(JSON.stringify({ ok: true, alreadyInstalled: true }));
-    }
-    // 已在下载中：不要重复启动（install() 会返回 already_running，但那时 HTTP 已回 started）
-    if (kokoroStatus().state?.running) {
-      res.setHeader('content-type', 'application/json; charset=utf-8');
-      return res.end(JSON.stringify({ ok: true, alreadyRunning: true }));
-    }
-    // 不 await：安装有 159MB，不能把请求挂住
-    installKokoro().catch((err) => {
-      logger.append({ kind: 'tts', status: 'error', action: 'install', error: String(err?.message || err) });
-    });
-    res.setHeader('content-type', 'application/json; charset=utf-8');
-    res.end(JSON.stringify({ ok: true, started: true }));
-  }
-
-  /** 安装进度（前端每 800ms 轮询一次）。 */
-  function handleTtsInstallStatus(req, res) {
-    const s = kokoroStatus();
-    res.setHeader('content-type', 'application/json; charset=utf-8');
-    res.end(JSON.stringify({ ok: true, ...s }));
   }
 
   /** 云端引擎连通性测试（界面「测试连接」按钮）。 */
@@ -1675,8 +1637,8 @@ export function createServer({ config, logger, getPortFallback = null }) {
       if (!parsed) {
         return sendJsonError(res, 400, 'bad_request', `音色格式不正确（应为「引擎:音色」）: ${v}`);
       }
-      if (parsed.engine === 'kokoro' && !KOKORO_VOICES.some((x) => x.name === parsed.voice)) {
-        return sendJsonError(res, 400, 'bad_request', `未知的 Kokoro 音色: ${parsed.voice}`);
+      if (parsed.engine === 'mili' && !MILI_VOICES.some((x) => x.name === parsed.voice)) {
+        return sendJsonError(res, 400, 'bad_request', `未知的 mili-tts 音色: ${parsed.voice}`);
       }
       if (parsed.engine === 'deepseek' && !DEEPSEEK_VOICES.some((x) => x.id === parsed.voice)) {
         return sendJsonError(res, 400, 'bad_request', `未知的 DeepSeek 音色: ${parsed.voice}`);
@@ -2763,8 +2725,6 @@ export function createServer({ config, logger, getPortFallback = null }) {
         if (normPath === '/api/knowledge/search' && req.method === 'GET') return handleKnowledgeSearch(req, res, url);
         // 语音朗读（TTS）
         if (normPath === '/api/tts/voices' && req.method === 'GET') return await handleTtsVoices(req, res, url);
-        if (normPath === '/api/tts/install' && req.method === 'POST') return await handleTtsInstall(req, res);
-        if (normPath === '/api/tts/install' && req.method === 'GET') return handleTtsInstallStatus(req, res);
         if (normPath === '/api/tts/preview' && req.method === 'POST') return await handleTtsPreview(req, res);
         if (normPath === '/api/tts/cloud/test' && req.method === 'POST') return await handleTtsCloudTest(req, res);
         const mCache = normPath.match(/^\/api\/npcs\/([^/]+)\/tts-cache$/);

@@ -188,9 +188,9 @@ export function defaults() {
       // all 模式下是否跳过（括号动作）
       skipActions: true,
       // 全局男/女音色，统一 ID：<引擎>:<音色>
-      //   windows:Microsoft Huihui / kokoro:zf_xiaoyi / deepseek:stella
+      //   windows:Microsoft Huihui / mili:linxi / deepseek:stella
       // 配了就必须用它：取不到时报错跳过本条朗读，不会换引擎或换音色（见 docs/tts.md §19）。
-      voices: { male: 'windows:Microsoft Kangkang', female: 'deepseek:stella' },
+      voices: { male: 'windows:Microsoft Kangkang', female: 'mili:linxi' },
       // 性别判定失败时用哪个音色
       defaultGender: 'female',
       // 合成参数（逐 NPC 可覆盖；云端引擎不支持 rate/pitch，会被忽略）
@@ -200,11 +200,6 @@ export function defaults() {
       volume: 0.8,
       // 单条朗读字数上限（超出按句截断）
       maxChars: 600,
-      // Kokoro 引擎参数（音色已并入 tts.voices，这里只剩引擎自身参数）
-      kokoro: {
-        // 合成线程数：实测 4 最优（8 无提升，16+ 反而变慢）
-        threads: 4,
-      },
       // 云端引擎。目前只支持 DeepSeek（见 docs/tts.md §20）。
       cloud: {
         deepseek: {
@@ -380,13 +375,10 @@ export function normalizeTts(cfg) {
     delete t.engine;
     changed = true;
   }
+  // 0.25.0：Kokoro 引擎下线，tts.kokoro 整段清理（threads 已无意义）
   if (t.kokoro && typeof t.kokoro === 'object') {
-    for (const k of ['voiceMale', 'voiceFemale']) {
-      if (k in t.kokoro) {
-        delete t.kokoro[k];
-        changed = true;
-      }
-    }
+    delete t.kokoro;
+    changed = true;
   }
   // 云端配置兜底（老配置没有这一段）
   if (!t.cloud || typeof t.cloud !== 'object') {

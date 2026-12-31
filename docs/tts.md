@@ -1,5 +1,8 @@
 # 语音朗读（TTS）方案
 
+> 2027-01-01 补充：用 NeuTTS Mini 1 替换 Kokoro 的可行性评估见 [neutts-mini.md](neutts-mini.md)（已被试听否决，见该文顶部）。
+> 2027-01-01 定案并已实施（0.25.0）：**mili-tts 林溪/苏晴 替换 Kokoro 引擎 · 完整方案评估**见 [mili-tts.md](mili-tts.md)。
+>
 > 状态：**已实现（0.18.0）**。基线代码：**0.17.2**，实现版本 **0.18.0**。
 > 实现前的两轮复核见 §11/§12；落地后的实测结论见 §13。
 > 配置键已并入 [configuration.md](configuration.md)，接口并入 [api.md](api.md)，

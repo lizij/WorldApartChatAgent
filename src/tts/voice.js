@@ -113,7 +113,7 @@ export function readVoice(slug) {
 
 // —— 旧格式升级 ——
 
-/** Kokoro 的说话人名（与 kokoro.js 的 KOKORO_VOICES 一致）。 */
+/** 0.19.x 旧 voice.json 的 Kokoro 裸音色名（Kokoro 已于 0.25.0 下线，仅保留给迁移提示）。 */
 const KOKORO_NAMES = new Set(['zf_xiaoxiao', 'zf_xiaoyi', 'zm_yunxi']);
 /** DeepSeek 的音色 id。 */
 const DEEPSEEK_IDS = new Set(['stella', 'tide']);
@@ -121,8 +121,8 @@ const DEEPSEEK_IDS = new Set(['stella', 'tide']);
 /**
  * 把 `voice.json` 里的旧值升级成统一 ID。
  *
- * 0.19.x 的 voice.voice 存的是裸音色名，只有 Kokoro 会用它，
- * 所以旧值必须按 Kokoro 归属——否则 `zm_yunxi` 会被当成 Windows 语音名而永久失效。
+ * 0.19.x 的 voice.voice 存的是裸音色名，只有 Kokoro 会用它，所以旧值按 Kokoro 归属。
+ * 0.25.0 起 Kokoro 已下线：值仍归到 `kokoro:` 前缀，由 resolveVoiceById 给出「已下线请重选」的提示。
  */
 export function normalizeVoiceId(raw) {
   const s = typeof raw === 'string' ? raw.trim().slice(0, 200) : '';

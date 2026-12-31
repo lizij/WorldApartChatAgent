@@ -285,17 +285,9 @@
       <details class="fold">
         <summary>引擎状态与管理</summary>
         <div class="fold-body">
-          <div class="grid two">
-            <label>Windows / Kokoro<input id="ttsKokoroStatus" class="status" readonly /></label>
+                    <div class="grid two">
+            <label>本地引擎（mili-tts）<input id="ttsMiliStatus" class="status" readonly /></label>
             <label>云端（DeepSeek）<input id="ttsCloudStatus" class="status" readonly /></label>
-          </div>
-          <div class="row" id="ttsInstallRow">
-            <button class="btn primary sm" id="ttsInstall">下载并安装 Kokoro（约 <span id="ttsKokoroSize">162</span> MB）</button>
-            <span class="saved-hint" id="ttsInstallMsg"></span>
-          </div>
-          <div id="ttsInstallProgress" hidden>
-            <div class="tts-bar"><div class="tts-bar-fill" id="ttsBarFill"></div></div>
-            <p class="hint" id="ttsInstallDetail"></p>
           </div>
           <p class="hint" id="ttsEngineHint"></p>
 

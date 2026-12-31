@@ -8,12 +8,12 @@
  * 见 docs/tts.md §20。
  */
 import * as windowsEngine from './synth.js';
-import * as kokoroEngine from './kokoro.js';
+import * as miliEngine from './mili.js';
 import * as cloudEngine from './cloud.js';
 import { listVoices as listWindowsVoices } from './voice.js';
 
-export const ENGINE_KIND = { windows: 'local', kokoro: 'local', deepseek: 'cloud' };
-export const ENGINE_LABEL = { windows: 'Windows', kokoro: 'Kokoro', deepseek: 'DeepSeek' };
+export const ENGINE_KIND = { windows: 'local', mili: 'local', deepseek: 'cloud' };
+export const ENGINE_LABEL = { windows: 'Windows', mili: 'mili-tts', deepseek: 'DeepSeek' };
 export const ENGINE_IDS = Object.keys(ENGINE_LABEL);
 
 /** 统一音色 ID 的解析：`<engine>:<voice>`；没有前缀时按 windows 处理（兼容旧值）。 */
@@ -36,7 +36,7 @@ export function makeVoiceId(engine, voice) {
  * 列出全部可选音色（含不可用的，前端据此置灰而不是隐藏）。
  *
  * 每项：{ id, engine, engineLabel, kind, voice, label, gender, available, note }
- *   available=false 时 note 说明原因（Kokoro 未安装 / 云端未配置…）
+ *   available=false 时 note 说明原因（mili 引擎文件缺失 / 云端未配置…）
  */
 export async function listAllVoices(cfg, { force = false } = {}) {
   const out = [];
@@ -71,19 +71,19 @@ export async function listAllVoices(cfg, { force = false } = {}) {
     });
   }
 
-  // —— Kokoro ——
-  const kokoroReady = kokoroEngine.isInstalled();
-  for (const v of kokoroEngine.KOKORO_VOICES) {
+  // —— mili-tts（内置本地引擎，0.25.0 起替代 Kokoro）——
+  const miliReady = miliEngine.isInstalled();
+  for (const v of miliEngine.MILI_VOICES) {
     out.push({
-      id: makeVoiceId('kokoro', v.name),
-      engine: 'kokoro',
-      engineLabel: ENGINE_LABEL.kokoro,
+      id: makeVoiceId('mili', v.name),
+      engine: 'mili',
+      engineLabel: ENGINE_LABEL.mili,
       kind: 'local',
       voice: v.name,
       label: v.label,
       gender: v.gender,
-      available: kokoroReady,
-      note: kokoroReady ? '' : 'Kokoro 引擎未安装，请先在下方下载',
+      available: miliReady,
+      note: miliReady ? '' : 'mili-tts 引擎文件缺失（tts-engines/mili）',
     });
   }
 
@@ -108,6 +108,9 @@ export async function listAllVoices(cfg, { force = false } = {}) {
 
 /** 按统一 ID 查音色；找不到或不可用时返回 null 之外的信息，便于给出精确原因。 */
 export async function resolveVoiceById(id, cfg, { force = false } = {}) {
+  if (/^kokoro:/i.test(String(id || '').trim())) {
+    return { voice: null, problem: { code: 'voice_unavailable', detail: 'Kokoro 引擎已下线，请重新选择音色（推荐 mili:linxi 林溪 / mili:suqing 苏晴）。' } };
+  }
   const parsed = parseVoiceId(id);
   if (!parsed) return { voice: null, problem: { code: 'voice_unavailable', detail: `音色「${id}」格式不正确。` } };
 
@@ -137,10 +140,10 @@ export async function resolveVoiceById(id, cfg, { force = false } = {}) {
 /** 各引擎的可用状态（界面显示与 /api/tts/voices 用）。 */
 export function engineStatus(cfg) {
   const cloud = cloudEngine.resolveCloudConfig(cfg);
-  const kokoro = kokoroEngine.isInstalled() ? { installed: true, bytes: 0 } : { installed: false, bytes: 0 };
+  const miliInstalled = miliEngine.isInstalled();
   return {
     windows: { kind: 'local', label: ENGINE_LABEL.windows, ready: true },
-    kokoro: { kind: 'local', label: ENGINE_LABEL.kokoro, ready: kokoro.installed },
+    mili: { kind: 'local', label: ENGINE_LABEL.mili, ready: miliInstalled, installed: miliInstalled, bytes: miliEngine.engineBytes() },
     deepseek: {
       kind: 'cloud',
       label: ENGINE_LABEL.deepseek,
@@ -162,13 +165,8 @@ export async function synthesizeById({ voice: v, text, slug = null, cfg, rate, p
     const r = await windowsEngine.synthesize({ text, voice: v.voice, rate, pitch });
     return { ...r, mime: 'audio/wav' };
   }
-  if (engine === 'kokoro') {
-    const r = await kokoroEngine.synthesize({
-      text,
-      voice: v.voice,
-      rate: Number.isFinite(rate) ? rate : 1,
-      threads: cfg?.tts?.kokoro?.threads,
-    });
+  if (engine === 'mili') {
+    const r = await miliEngine.synthesize({ text, voice: v.voice, rate, pitch });
     return { ...r, mime: 'audio/wav' };
   }
   if (engine === 'deepseek') {
