@@ -64,15 +64,15 @@
    都必须 `unref()` 并在服务 `close` 时清除**，绝不能拖住进程退出。
 8. **真流式不得破坏**：`src/upstream.js` 的转发必须**原样直通、不缓冲**；任何记忆类工作
    （落盘、摘要）都只能在**响应结束之后异步做**，绝不允许阻塞首字节回传。
-   **唯一例外（多 NPC 共演，实验性，默认关闭）**：为了把配角台词插进主角回复的
+   **唯一例外（多 NPC 共演，默认关闭）**：为了把配角台词插进主角回复的
    `content` 字符串，允许对插入点做局部处理——配角先说话时按住第一个正文事件、
    主角先说话时最多延迟尾部 1 个事件（默认 ≤3s）；其余字节仍即时直通，
    定位失败时按原文放行（配角先说话的场景整轮作废）。共演关闭时仍逐字节直通。
-9. **上游参数：默认不干涉，思考强度只按显式设置**。转发前默认只做两件事——把 `model`
+9. **上游参数：思考强度只按显式设置**。转发前默认只做两件事——把 `model`
    映射到配置的上游模型、在 `memory.summarizer` 等**内部**调用上补 `thinking:{type:"disabled"}`。
-   游戏对话路径**不得**擅自增删采样参数：默认 `upstream.reasoningEffort:"auto"` 时不发送任何
-   思考字段（游戏原始请求从不带 `thinking`/`reasoning_effort`，351 条历史实测为 0）。只有
-   玩家显式设了 `low|high|max` 且请求里既无 `thinking` 也无 `reasoning_effort`（非 null）时，
+   游戏对话路径**不得**擅自增删采样参数：`upstream.reasoningEffort:"auto"` 时不发送任何
+   思考字段（游戏原始请求从不带 `thinking`/`reasoning_effort`，351 条历史实测为 0）。
+   配置为 `low|high|max`（现默认 `low`）且请求里既无 `thinking` 也无 `reasoning_effort`（非 null）时，
    才在 **NPC 对话**（`info.type==='npc'`）请求体顶层补 `reasoning_effort`；不得注入
    compressor/probe，内部调用仍固定 `thinking:{type:"disabled"}`。调用方已带 `thinking`
    或 `reasoning_effort` 时**任何情况下都不得覆盖**。不要默认禁用思考：实测会让 NPC 忽略

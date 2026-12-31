@@ -22,6 +22,7 @@
 <nav class="tabs">
   <button class="tab active" data-tab="overview">概览</button>
   <button class="tab" data-tab="memory">记忆与提示词</button>
+  <button class="tab" data-tab="enhance">对话增强</button>
   <button class="tab" data-tab="labs">实验功能</button>
   <button class="tab" data-tab="logs">执行日志</button>
   <button class="tab" data-tab="npcs">NPC 记忆</button>
@@ -82,7 +83,7 @@
 
   <!-- 记忆与提示词 -->
   <section id="tab-memory" class="tab-pane">
-    <div class="pane-head"><h2>记忆与提示词</h2><p>管理长期记忆、外置提示词与记忆压缩。</p></div>
+    <div class="pane-head"><h2>记忆与提示词</h2><p>管理长期记忆、外置设定提示词与记忆压缩。</p></div>
     <div class="card">
       <h2>记忆设置</h2>
       <div class="checks">
@@ -109,68 +110,74 @@
         <div class="row right"><button class="btn primary" id="savePrompts">保存提示词设置</button><span class="saved-hint" id="promptsSaved"></span></div>
       </div>
     </div>
+    <p class="hint">游戏设定知识库已移至「实验功能」页。</p>
+  </section>
 
-    <div class="card stack kb-card">
+  <!-- 对话增强：请求重写 + 多 NPC 共演 + 语音朗读 -->
+  <section id="tab-enhance" class="tab-pane">
+    <div class="pane-head"><h2>对话增强</h2><p>让 NPC 的对话更丰富、更贴合你的设定——按需开启，默认关闭。</p></div>
+    <div class="enh-nav" role="tablist" aria-label="对话增强设置分区">
+      <button class="enh-nav-btn active" type="button" role="tab" aria-selected="true" data-enh-tab="rewrite"><span class="enh-nav-name">请求重写</span><span class="enh-nav-desc">先清理与你的设定冲突的游戏设定</span></button>
+      <button class="enh-nav-btn" type="button" role="tab" aria-selected="false" data-enh-tab="cast"><span class="enh-nav-name">多 NPC 共演</span><span class="enh-nav-desc">把另一位 NPC 拉进当前对话</span></button>
+      <button class="enh-nav-btn" type="button" role="tab" aria-selected="false" data-enh-tab="tts"><span class="enh-nav-name">语音朗读</span><span class="enh-nav-desc">把新回复读出来听</span></button>
+    </div>
+
+    <div class="enh-pane active" data-enh-pane="rewrite" role="tabpanel">
+    <div class="card stack">
       <div class="card-head">
-        <h2>游戏设定知识库</h2>
-        <div class="tags"><span class="tag">本地</span><span class="tag">不额外调模型</span></div>
+        <h2>请求重写</h2>
+        <div class="tags"><span class="tag">额外 token</span></div>
       </div>
-      <p class="hint">把游戏文件里的世界观和 NPC 人物设定做成卡片。每轮回答前会按当前话题自动「回忆」最相关的几条，放进给模型的提示里。</p>
-
       <label class="switch">
-        <input type="checkbox" id="kbEnabled" />
-        <span>启用知识库</span>
-        <em>开启后每轮自动回忆相关设定</em>
+        <input type="checkbox" id="rwEnabled" />
+        <span>启用请求重写</span>
+        <em>先清理与你的设定冲突的游戏设定</em>
       </label>
 
-      <div class="kb-scope">
-        <label class="check"><input type="checkbox" id="kbWorldbook" /> 公共世界书 · 所有 NPC 都能查（世界观设定）</label>
-        <label class="check"><input type="checkbox" id="kbPrivate" /> 私人人物卡 · 只有本人能查（人物设定）</label>
+      <div class="field">
+        <label>缓存机制</label>
+        <div class="cache-modes" id="rwCacheModes"></div>
+        <p class="hint" id="rwCacheModeHint"></p>
       </div>
 
       <details class="fold">
-        <summary>高级设置（一般不用改）</summary>
+        <summary>高级设置</summary>
         <div class="fold-body">
           <div class="grid three">
-            <label>每轮最多几条<input type="number" id="kbTopK" min="1" max="100" /></label>
-            <label>召回字数上限<input type="number" id="kbMaxChars" min="100" max="20000" /></label>
-            <label>命中门槛（0~1）<input type="number" id="kbMinScore" step="0.05" min="0" max="1" /></label>
+            <label>输出上限（tokens）<input type="number" id="rwMaxTokens" min="500" step="500" /></label>
+            <label>超时（毫秒）<input type="number" id="rwTimeout" min="5000" step="5000" /></label>
+            <label>温度<input type="number" id="rwTemperature" min="0" max="2" step="0.1" /></label>
           </div>
-          <p class="hint">门槛以下的内容不会被想起；一般不用改。</p>
+        </div>
+      </details>
+
+      <details class="fold">
+        <summary>说明</summary>
+        <div class="fold-body">
+          <p class="hint">
+            每次 NPC 对话会先额外调用一次上游，<strong>逐条改写游戏下发的设定类模块</strong>
+            （世界观、角色设定、场景等），删掉与本工具外置提示词 / 长期记忆冲突的部分，再生成回复。
+          </p>
+          <p class="hint">
+            游戏已结算的事实模块（<code>【相关经历】</code>、<code>【任务接取】</code>、
+            <code>【好感变化】</code> 等）原样透传；<code>## 输出格式</code> 的 JSON 结构逐字保留。
+            首字延迟与 token 消耗都会增加；失败或单个模块校验不通过时自动回退该模块原文。
+          </p>
         </div>
       </details>
 
       <div class="card-foot">
-        <span class="saved-hint" id="kbSaved"></span>
-        <button class="btn" id="kbRebuild">重建知识库</button>
-        <button class="btn primary" id="saveKnowledge">保存知识库设置</button>
-      </div>
-
-      <div class="kb-status-box">
-        <div class="kb-status-line"><span class="kb-status-dot" id="kbDot"></span><span id="kbStatus">状态加载中…</span></div>
-        <p class="hint">「世界书」= 公共的世界观设定；「人物卡」= 每个 NPC 自己的设定卡。</p>
-      </div>
-
-      <div class="kb-test">
-        <label for="kbSearchQ">试一句，看会想起什么</label>
-        <div class="row">
-          <input id="kbSearchQ" placeholder="例如：焚天宗" />
-          <input id="kbSearchSlug" placeholder="NPC 名（可选：搜他的私人人物卡，如 赤遥）" />
-          <button class="btn sm" id="kbSearchBtn">测试检索</button>
-        </div>
-        <p class="hint">默认只搜公共世界书。想搜某个 NPC 的私人人物卡，在「NPC 名」里填他；留空会顺便把搜索词当 NPC 名试一次。</p>
-        <div id="kbSearchOut" class="kb-results" hidden></div>
+        <button class="btn primary" id="saveRewrite">保存重写设置</button>
+        <span class="saved-hint" id="rwSaved"></span>
       </div>
     </div>
-  </section>
+    </div>
 
-  <!-- 实验功能：多 NPC 共演 + 请求重写 -->
-  <section id="tab-labs" class="tab-pane">
-    <div class="pane-head"><h2>实验功能</h2><p>多 NPC 共演、请求重写、语音朗读——会增加额外 token 或时间，按需开启。</p></div>
+    <div class="enh-pane" data-enh-pane="cast" role="tabpanel">
     <div class="card stack">
       <div class="card-head">
         <h2>多 NPC 共演</h2>
-        <div class="tags"><span class="tag warn">实验性</span><span class="tag">额外 token</span></div>
+        <div class="tags"><span class="tag">额外 token</span></div>
       </div>
       <label class="switch">
         <input type="checkbox" id="castEnabled" />
@@ -237,60 +244,12 @@
         <span class="saved-hint" id="castSaved"></span>
       </div>
     </div>
-
-    <div class="card stack">
-      <div class="card-head">
-        <h2>请求重写</h2>
-        <div class="tags"><span class="tag warn">实验性</span><span class="tag">额外 token</span></div>
-      </div>
-      <label class="switch">
-        <input type="checkbox" id="rwEnabled" />
-        <span>启用请求重写</span>
-        <em>先清理与你的设定冲突的游戏设定</em>
-      </label>
-
-      <div class="field">
-        <label>缓存机制</label>
-        <div class="cache-modes" id="rwCacheModes"></div>
-        <p class="hint" id="rwCacheModeHint"></p>
-      </div>
-
-      <details class="fold">
-        <summary>高级设置</summary>
-        <div class="fold-body">
-          <div class="grid three">
-            <label>输出上限（tokens）<input type="number" id="rwMaxTokens" min="500" step="500" /></label>
-            <label>超时（毫秒）<input type="number" id="rwTimeout" min="5000" step="5000" /></label>
-            <label>温度<input type="number" id="rwTemperature" min="0" max="2" step="0.1" /></label>
-          </div>
-        </div>
-      </details>
-
-      <details class="fold">
-        <summary>说明</summary>
-        <div class="fold-body">
-          <p class="hint">
-            每次 NPC 对话会先额外调用一次上游，<strong>逐条改写游戏下发的设定类模块</strong>
-            （世界观、角色设定、场景等），删掉与本工具外置提示词 / 长期记忆冲突的部分，再生成回复。
-          </p>
-          <p class="hint">
-            游戏已结算的事实模块（<code>【相关经历】</code>、<code>【任务接取】</code>、
-            <code>【好感变化】</code> 等）原样透传；<code>## 输出格式</code> 的 JSON 结构逐字保留。
-            首字延迟与 token 消耗都会增加；失败或单个模块校验不通过时自动回退该模块原文。
-          </p>
-        </div>
-      </details>
-
-      <div class="card-foot">
-        <button class="btn primary" id="saveRewrite">保存重写设置</button>
-        <span class="saved-hint" id="rwSaved"></span>
-      </div>
     </div>
 
+    <div class="enh-pane" data-enh-pane="tts" role="tabpanel">
     <div class="card stack">
       <div class="card-head">
         <h2>语音朗读</h2>
-        <div class="tags"><span class="tag warn">实验性</span></div>
       </div>
       <label class="switch">
         <input type="checkbox" id="ttsEnabled" />
@@ -396,6 +355,64 @@
       <div class="card-foot">
         <button class="btn primary" id="saveTts">保存语音设置</button>
         <span class="saved-hint" id="ttsSaved"></span>
+      </div>
+    </div>
+    </div>
+  </section>
+
+  <!-- 实验功能：游戏设定知识库 -->
+  <section id="tab-labs" class="tab-pane">
+    <div class="pane-head"><h2>实验功能</h2><p>还在验证中的功能，可能随时调整；默认不启用。</p></div>
+    <div class="card stack kb-card">
+      <div class="card-head">
+        <h2>游戏设定知识库</h2>
+        <div class="tags"><span class="tag warn">实验性</span><span class="tag">本地</span><span class="tag">不额外调模型</span></div>
+      </div>
+      <p class="hint">把游戏文件里的世界观和 NPC 人物设定做成卡片。每轮回答前会按当前话题自动「回忆」最相关的几条，放进给模型的提示里。</p>
+
+      <label class="switch">
+        <input type="checkbox" id="kbEnabled" />
+        <span>启用知识库</span>
+        <em>开启后每轮自动回忆相关设定</em>
+      </label>
+
+      <div class="kb-scope">
+        <label class="check"><input type="checkbox" id="kbWorldbook" /> 公共世界书 · 所有 NPC 都能查（世界观设定）</label>
+        <label class="check"><input type="checkbox" id="kbPrivate" /> 私人人物卡 · 只有本人能查（人物设定）</label>
+      </div>
+
+      <details class="fold">
+        <summary>高级设置（一般不用改）</summary>
+        <div class="fold-body">
+          <div class="grid three">
+            <label>每轮最多几条<input type="number" id="kbTopK" min="1" max="100" /></label>
+            <label>召回字数上限<input type="number" id="kbMaxChars" min="100" max="20000" /></label>
+            <label>命中门槛（0~1）<input type="number" id="kbMinScore" step="0.05" min="0" max="1" /></label>
+          </div>
+          <p class="hint">门槛以下的内容不会被想起；一般不用改。</p>
+        </div>
+      </details>
+
+      <div class="card-foot">
+        <span class="saved-hint" id="kbSaved"></span>
+        <button class="btn" id="kbRebuild">重建知识库</button>
+        <button class="btn primary" id="saveKnowledge">保存知识库设置</button>
+      </div>
+
+      <div class="kb-status-box">
+        <div class="kb-status-line"><span class="kb-status-dot" id="kbDot"></span><span id="kbStatus">状态加载中…</span></div>
+        <p class="hint">「世界书」= 公共的世界观设定；「人物卡」= 每个 NPC 自己的设定卡。</p>
+      </div>
+
+      <div class="kb-test">
+        <label for="kbSearchQ">试一句，看会想起什么</label>
+        <div class="row">
+          <input id="kbSearchQ" placeholder="例如：焚天宗" />
+          <input id="kbSearchSlug" placeholder="NPC 名（可选：搜他的私人人物卡，如 赤遥）" />
+          <button class="btn sm" id="kbSearchBtn">测试检索</button>
+        </div>
+        <p class="hint">默认只搜公共世界书。想搜某个 NPC 的私人人物卡，在「NPC 名」里填他；留空会顺便把搜索词当 NPC 名试一次。</p>
+        <div id="kbSearchOut" class="kb-results" hidden></div>
       </div>
     </div>
   </section>

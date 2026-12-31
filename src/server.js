@@ -151,7 +151,7 @@ export function prepareUpstreamBody(body, cfg, { applyEffort = false } = {}) {
   if (applyEffort && effort && effort !== 'auto' && out.thinking == null && out.reasoning_effort == null) {
     out.reasoning_effort = effort;
   }
-  // 可选：让上游在流式响应末尾额外返回 usage（默认关闭，避免影响游戏端解析）。
+  // 可选：让上游在流式响应末尾额外返回 usage（默认开启；个别游戏端可能不兼容，可关闭）。
   if (cfg.upstream.includeUsage && out.stream) {
     const so =
       out.stream_options && typeof out.stream_options === 'object' ? out.stream_options : {};
@@ -823,7 +823,7 @@ export function createServer({ config, logger, getPortFallback = null }) {
         safe.prompts.global = src.global;
       }
     }
-    // 请求重写（实验性）
+    // 请求重写
     if (patch.requestRewrite && typeof patch.requestRewrite === 'object') {
       safe.requestRewrite = {};
       const rw = patch.requestRewrite;
@@ -853,7 +853,7 @@ export function createServer({ config, logger, getPortFallback = null }) {
         if (ttl !== undefined) safe.requestRewrite.cache.ttlDays = ttl;
       }
     }
-    // 多 NPC 共演（实验性）
+    // 多 NPC 共演
     if (patch.multiNpc && typeof patch.multiNpc === 'object') {
       safe.multiNpc = {};
       const m = patch.multiNpc;
@@ -919,7 +919,7 @@ export function createServer({ config, logger, getPortFallback = null }) {
               return sendJsonError(res, 400, 'bad_request', `未知的 Kokoro 音色: ${parsed.voice}`);
             }
             if (!isKokoroInstalled()) {
-              return sendJsonError(res, 400, 'engine_not_installed', 'Kokoro 引擎尚未安装，请先在「实验功能」里下载');
+              return sendJsonError(res, 400, 'engine_not_installed', 'Kokoro 引擎尚未安装，请先在「对话增强 → 语音朗读」里下载');
             }
           } else if (parsed.engine === 'deepseek') {
             if (!DEEPSEEK_VOICES.some((x) => x.id === parsed.voice)) {
@@ -927,7 +927,7 @@ export function createServer({ config, logger, getPortFallback = null }) {
             }
             const cc = resolveCloudConfig(pendingCfg);
             if (!cc.ready) {
-              return sendJsonError(res, 400, 'engine_unavailable', `${cc.reason}。请先在「实验功能 → 音色 → 云端引擎」配置。`);
+              return sendJsonError(res, 400, 'engine_unavailable', `${cc.reason}。请先在「对话增强 → 语音朗读 → 云端引擎」配置。`);
             }
           }
           safe.tts.voices[g] = parsed.id;
@@ -2063,7 +2063,7 @@ export function createServer({ config, logger, getPortFallback = null }) {
         }
       }
 
-      // 2) 请求重写（实验性）：先改写游戏 system 与配角构造模块，再注入外置内容
+      // 2) 请求重写：先改写游戏 system 与配角构造模块，再注入外置内容
       if (c.requestRewrite.enabled && (memoryText || promptsText || knowledgeText)) {
         const { systems, skipped: factModules, mixed } = collectGameSystemMessages(body.messages);
         if (factModules.length) rewriteSkippedFacts = factModules.length;
@@ -2645,7 +2645,7 @@ export function createServer({ config, logger, getPortFallback = null }) {
 
         summarizer.maybeRun(info.slug, bundle, state);
 
-        // 配角写记忆（默认关闭）：只写 B 在场且有发言的轮次，带 speaker
+        // 配角写记忆（默认开启）：只写 B 在场且有发言的轮次，带 speaker
         if (segments && bCard && ms.coStarWritesMemory) {
           const bBundle = openNpc(bCard.slug, {});
           appendConversations(bBundle.convFile, [

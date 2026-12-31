@@ -186,7 +186,7 @@ async function loadConfig() {
     male: String(tts.voices?.male || ''),
     female: String(tts.voices?.female || ''),
   };
-  // 音色清单要等 /api/tts/voices（枚举系统语音约 0.4s，放到切到「实验功能」页时再做）
+  // 音色清单要等 /api/tts/voices（枚举系统语音约 0.4s，放到切到「对话增强」页时再做）
   if (ttsVoicesLoaded) renderVoiceSelects();
   const kb = c.knowledge || {};
   $('#kbEnabled').checked = !!kb.enabled;
@@ -358,7 +358,7 @@ $('#saveCast').addEventListener('click', async () => {
   const want = $('#castEnabled').checked;
   if (want && !(statusCache?.multiNpc?.enabled)) {
     const ok = window.confirm(
-      '多 NPC 共演是实验性功能，开启后：\n\n' +
+      '多 NPC 共演开启后：\n\n' +
         '· 每轮可能多一次上游调用，token 消耗明显增加；\n' +
         '· 玩家点名配角时，首字延迟约 +1~2 秒；\n' +
         '· 配角的台词会显示在主角的气泡里（游戏只接受一条回复）。\n\n' +
@@ -716,7 +716,7 @@ $('#ttsStop')?.addEventListener('click', () => {
   setTtsStatus('已停止');
 });
 
-/** 打开实验功能页时才枚举系统语音（要起一次 PowerShell，约 0.4s）。 */
+/** 打开「对话增强」页时才枚举系统语音（要起一次 PowerShell，约 0.4s）。 */
 let ttsVoicesLoaded = false;
 /** 统一音色清单（由 /api/tts/voices 提供，含引擎来源与可用性）。 */
 let ttsAllVoices = [];
@@ -1557,8 +1557,8 @@ function activateTab(name, { remember = true } = {}) {
     // 已加载过时 loadTtsEngines 会直接返回，不会重复枚举。
     loadTtsEngines();
   }
-  if (key === 'memory') loadKnowledgeStatus().catch(() => {});
-  if (key === 'labs') loadTtsEngines();
+  if (key === 'labs') loadKnowledgeStatus().catch(() => {});
+  if (key === 'enhance') loadTtsEngines();
   if (key === 'editor') geOnShow();
   if (!remember) return;
   try {
@@ -1582,6 +1582,20 @@ try {
   lastTab = localStorage.getItem(TAB_KEY) || '';
 } catch {}
 activateTab(location.hash.slice(1) || lastTab, { remember: false });
+
+// —— 对话增强：页内 3 个分区（请求重写 / 多 NPC 共演 / 语音朗读）——
+const ENHANCE_TABS = new Set($$('.enh-nav-btn').map((b) => b.dataset.enhTab));
+function activateEnhanceTab(name) {
+  const key = ENHANCE_TABS.has(name) ? name : 'rewrite';
+  $$('.enh-nav-btn').forEach((b) => {
+    const on = b.dataset.enhTab === key;
+    b.classList.toggle('active', on);
+    b.setAttribute('aria-selected', on ? 'true' : 'false');
+  });
+  $$('.enh-pane').forEach((p) => p.classList.toggle('active', p.dataset.enhPane === key));
+}
+$$('.enh-nav-btn').forEach((b) => b.addEventListener('click', () => activateEnhanceTab(b.dataset.enhTab)));
+activateEnhanceTab('rewrite');
 
 // —— 日志 ——
 function kindOf(rec) {
@@ -1707,7 +1721,7 @@ const ERROR_TEXT_LABELS = {
   kokoro_not_installed: 'Kokoro 引擎尚未安装（不会改用系统语音）',
   engine_unavailable: '你选择的引擎不可用，朗读已跳过（不会改用其它音色）',
   voice_unavailable: '所选音色不可用，朗读已跳过（不会改用其它音色）',
-  engine_not_installed: '这个语音引擎还没安装，请先在「实验功能」里下载',
+  engine_not_installed: '这个语音引擎还没安装，请先在「对话增强 → 语音朗读」里下载',
   // 云端引擎
   cloud_failed: '云端合成失败（不会改用本地音色）',
   cloud_auth_failed: '云端 API Key 无效或无权限，请检查云端引擎配置',
@@ -2024,7 +2038,7 @@ function renderDetail(d) {
       .join('');
     rewriteBlock = `
       <div class="detail-section">
-        <h5>请求重写（实验性）· ${rwLabel}</h5>
+        <h5>请求重写 · ${rwLabel}</h5>
         <p class="detail-note">耗时 ${rw.timing?.durationMs ?? '—'}ms · 额外 token ${rwTok} · 模块 ${rw.moduleCount ?? modules.length} 个，改写 ${rw.changedCount ?? changedModules.length} 个${rw.droppedCount ? `（整模块删除 ${rw.droppedCount} 个）` : ''}${rw.repairedCount ? `，修复格式 ${rw.repairedCount} 个` : ''}，失败 ${rw.failedCount ?? 0} 个${rw.cachedModules ? `，缓存命中 ${rw.cachedModules} 个` : ''}${rw.skippedFacts ? `，事实模块透传 ${rw.skippedFacts} 个` : ''} · 删除 ${rw.removedCount ?? 0} 行 / 新增 ${rw.addedCount ?? 0} 行${rw.error ? ` · 原因：${esc(rewriteErrorLabel(rw.error))}` : ''}${rw.cacheHit ? ` · <strong>缓存全命中</strong>（省 ${rw.savedDurationMs || 0}ms / ${fmtTok(rw.savedTokens || 0)} tok${rw.cacheAgeMs != null ? `，缓存 ${Math.round(rw.cacheAgeMs / 1000)} 秒前` : ''}）` : ''}</p>
         ${moduleHtml || '<p class="detail-note">（没有发生改写的模块）</p>'}
         ${unchangedModules.length ? `<p class="detail-note">未改动模块：${unchangedModules.map((m) => esc(m.title || '')).join('、')}</p>` : ''}
@@ -2387,7 +2401,7 @@ async function loadNpcs() {
   });
 }
 
-/** NPC 详情里的「专属音色」选项：与实验功能页同源，按引擎分组。 */
+/** NPC 详情里的「专属音色」选项：与「对话增强 → 语音朗读」同源，按引擎分组。 */
 function renderNpcVoiceOptions(selectedId) {
   const groups = new Map();
   for (const v of ttsAllVoices) {
@@ -2414,7 +2428,7 @@ function renderNpcVoiceOptions(selectedId) {
 async function loadNpcDetail(slug, name) {
   const d = await api('/api/npcs/' + encodeURIComponent(slug));
   // 音色清单用于详情里的「专属音色」下拉；没加载过就先取一次
-  // （用户可能直接打开 NPC 页，没先经过「实验功能」页）。
+  // （用户可能直接打开 NPC 页，没先经过「对话增强」页）。
   if (!ttsVoicesLoaded) {
     try {
       await loadTtsEngines();

@@ -29,6 +29,7 @@
 | 游戏编辑器（世界/人物设定编辑）设计 | [docs/game-editor.md](docs/game-editor.md) |
 | 管理页排版与文案优化 · 方案评估 | [docs/ui-polish.md](docs/ui-polish.md) |
 | 思考强度设置（替代禁用思考链）· 方案评估 | [docs/thinking-effort.md](docs/thinking-effort.md) |
+| 实验性功能正式化 + 知识库归位 · 方案评估 | [docs/formalize-features.md](docs/formalize-features.md) |
 | 历史验证证据、缺陷复盘与排障 | [docs/verification-log.md](docs/verification-log.md) |
 | 目录结构、构建产物与文件职责 | 本文件 §3 |
 
@@ -46,17 +47,17 @@
    ③ NPC 对话：正则解析「## 角色设定 你是 XXX」→ 稳定 slug + sessionId
    ④ 读 data/npcs/<slug>/memory.md 与该 NPC 的 prompt.json，准备 system 注入
       （长期记忆 + 外置设定提示词；提示词独立于记忆开关，插在记忆之后、输出格式提醒之前）
-   ④.5 【可选·实验性】请求重写：开启时先额外调用一次上游，逐条改写游戏下发的
+   ④.5 【可选】请求重写：开启时先额外调用一次上游，逐条改写游戏下发的
       **全部 system 模块**，删除或改写与外置提示词/记忆冲突的描述
       （`## 输出格式` 逐字保留；单模块失败自动回退该模块原文）
-   ⑤ 模型名映射（默认不干涉思考）+ 输出格式强化提醒 → 转发上游
+   ⑤ 模型名映射（思考强度按配置，默认 low）+ 输出格式强化提醒 → 转发上游
    ⑥ SSE 真流式原样回传游戏（不缓冲），旁路 Tee 解析回复文本、思维链与 usage
    ⑦ 响应结束后异步（不阻塞玩家）：
       - conversations.jsonl 追加 player/npc 两条
       - state.json 更新（轮次、最近游戏状态）
       - 每 N 轮一次非流式短调用，合并压缩重写 memory.md
       - 空闲兜底：该 NPC 空闲超时且记忆仍有落后轮次时补压一次（后台每 5s 扫描）
-   ⑦.5 【可选·实验性】语音朗读：日志经 SSE 推到管理页，页面按需请求
+   ⑦.5 【可选】语音朗读：日志经 SSE 推到管理页，页面按需请求
       `GET /api/tts/audio/<rid>` → 后端用 Windows 内置语音（WinRT）合成 WAV →
       页面 <audio> 播放。**不点播放就不合成**，回复路径与字节完全不受影响
    ▼
@@ -66,9 +67,9 @@
 ### 关键设计点
 
 - **快**：回复路径只有一次模型调用、真流式直通；异步摘要在回复结束后才发生。
-  默认（`upstream.reasoningEffort:"auto"`，不注入）内容首字约 **3~5s**（reasoning 占 1000 字上下）；
-  可设 `upstream.reasoningEffort` 为 `low` 争取更低延迟（是否生效由上游模型决定）。
-- **思考强度**：`upstream.reasoningEffort` = `auto`（默认，不发送）/ `low` / `high` / `max`。
+  `upstream.reasoningEffort:"auto"`（不注入）时内容首字约 **3~5s**（reasoning 占 1000 字上下）；
+  默认 `low` 档（是否生效由上游模型决定）。
+- **思考强度**：`upstream.reasoningEffort` = `auto`（不发送，跟随模型默认）/ `low`（默认）/ `high` / `max`。
   仅当玩家显式设了 `low|high|max`、且请求里既无 `thinking` 也无 `reasoning_effort` 时，才在
   **NPC 对话**请求顶层补 `reasoning_effort`（DeepSeek：low/high/max 开启思考，默认 high）。
   调用方自带时**绝不覆盖**；不注入 compressor/probe；内部调用仍固定 `thinking:{type:"disabled"}`。
@@ -90,7 +91,7 @@
 - **优先级（重要）**：唯一不可覆盖的技术底线是**本轮 JSON 输出格式 / 必需字段 / 枚举取值**
   （否则游戏无法解析）；其下依次为 **全局/个人提示词 > 长期记忆 > 游戏下发的全部内容**
   （含角色设定、角色背景、世界观、表演尺度、时间地点场景）。注入文案与位置共同声明该层级。
-- **多 NPC 共演（实验性，默认关闭）**：玩家用括号把另一位**已有档案与 intake** 的 NPC 拉进
+- **多 NPC 共演（默认关闭）**：玩家用括号把另一位**已有档案与 intake** 的 NPC 拉进
   当前对话（`（章籽梦走进来）`、`章籽梦，你怎么看`、`（章籽梦离开了）`）。配角走**独立请求**：
   用 B 自己的 intake 角色卡、B 的长期记忆、本工具账本里的共享对话、双方提示词构造；
   主角的请求里只有“B 在场”与 B 的公开台词，**拿不到 B 的设定、记忆与心里活动**。
@@ -98,14 +99,14 @@
   顺延到玩家下一轮。B 的台词由系统插入 A 回复的 `content` 字符串内部（JSON 转义），
   仍是单条 JSON、真流式（只对插入点做局部缓冲）。**B 先跑失败 → 整轮作废、不落盘**；
   A 先说完后 B 失败 → B 缺席，不写任何“未接话”叙事。B 不产出 `emotion/control/intent`，
-  不参与游戏结算，也不得声称赠物、交易、关系或任务结果。B 写自己的记忆默认关闭。
+  不参与游戏结算，也不得声称赠物、交易、关系或任务结果。B 写自己的记忆默认开启。
   共演开启时请求重写同样覆盖 B 的世界规则与角色卡（姓名/身份硬校验，失败只回退 B）。
   **每个 NPC 需单独开启**（`data/npcs/<slug>/cast.json={enabled:true}`，默认关闭）：
   未开启的 NPC 不参与任何共演判定，括号里的名字/台词只作为事实与导演指令。
   调试可用显式指令 `/invite 名字`、`/add 名字`（入场）与 `/leave 名字`、`/remove 名字`（离场）
   （始终生效，优先于台词，remove/leave 优先，指令会从
   发给模型的玩家文本里剥离；剥离后为空时模型看到“（玩家没有开口）”）。
-- **请求重写（实验性，默认关闭）**：开启后，NPC 对话在注入之前先额外调用一次上游，
+- **请求重写（默认关闭）**：开启后，NPC 对话在注入之前先额外调用一次上游，
   **逐条重写游戏下发的设定类 system 模块**（真实请求通常拆成多条，且可能与历史消息交错），
   删除/改写与外置提示词、长期记忆冲突的描述；**事实类模块原样透传、不参与重写**：
   `【相关经历】`、`【人物关系】`、`【任务接取】`、`【任务交付】`、`【好感变化】`、
@@ -122,7 +123,7 @@
   完整回复与 token 总数；开启请求重写时另有「请求重写」区块（原始/重写后 system、
   行级增删、耗时、额外 token）。主日志只保留轻量摘要。请求详情落盘到
   `logs/details/YYYY-MM-DD.jsonl`，保留 14 天；内存只缓存最近 100 条，更早的按 `rid`
-  从磁盘读取。流式精确 token 需开启 `upstream.includeUsage`（默认关闭），否则按字符估算
+  从磁盘读取。流式精确 token 需开启 `upstream.includeUsage`（默认开启），否则按字符估算
   并在界面标 `≈`。
 - **降级**：记忆层任何异常都退化为纯透传（warnings 落日志）；摘要失败只记日志；
   上游错误返回标准错误 JSON。
@@ -143,9 +144,10 @@
 双击 `releases/WorldApartNpcAgent-<version>-win-portable.exe`：
 
 - 自动在 **exe 同级 `data/`** 写配置/记忆/日志；首次启动自动生成 API Key。
-- 窗口打开管理页，顶部 5 个 tab：**概览**（游戏连接信息 + 上游 Provider）、**记忆与提示词**、
-  **实验功能**（多 NPC 共演 + 请求重写）、**执行日志**、**NPC 记忆**（保存均即时生效）。
-  停留的 tab 会记在本地（`localStorage` + `#hash`），刷新后回到上次页面，也可直接用 `#labs`、`#npcs` 等直达。
+- 窗口打开管理页，顶部 7 个 tab：**概览**（游戏连接信息 + 上游 Provider）、**记忆与提示词**、
+  **对话增强**（请求重写 / 多 NPC 共演 / 语音朗读）、**实验功能**（游戏设定知识库）、**执行日志**、
+  **NPC 记忆**、**游戏编辑器**（保存均即时生效）。
+  停留的 tab 会记在本地（`localStorage` + `#hash`），刷新后回到上次页面，也可直接用 `#enhance`、`#labs`、`#npcs` 等直达。
 - 游戏中填写页面顶部三项：Base URL（`http://127.0.0.1:8790/v1`）、API Key、Model ID
   （任意模型名都会被映射到配置的上游模型）。
 - 重复双击只聚焦已开窗口（单实例）；关窗即退出。
@@ -172,7 +174,7 @@
 
 > 全部键、默认值与注意点见 [docs/configuration.md](docs/configuration.md)。页面保存即时生效（端口类需重启）。
 >
-> 三条最容易踩的：`upstream.reasoningEffort` 默认 `auto`（不发送，跟随模型默认；开思考才与裸模型一致）；`maxMemoryChars` 必须与 `maxTokens` 匹配（中文约 1.4 汉字/token，调大不会让记忆变长）；`requestRewrite` 与 `multiNpc` 默认关闭，开启后 token 与延迟明显增加。
+> 三条最容易踩的：`upstream.reasoningEffort` 默认 `low`（想跟随模型默认选 `auto`）；`maxMemoryChars` 必须与 `maxTokens` 匹配（中文约 1.4 汉字/token，调大不会让记忆变长）；`requestRewrite` 与 `multiNpc` 默认关闭，开启后 token 与延迟明显增加。
 
 ---
 
@@ -198,8 +200,8 @@ WorldApartProject/
 │  ├─ server.js               # HTTP：游戏 API（Key）+ 管理 API（本机）+ NPC 编排 + 静态页
 │  ├─ identify.js             # 请求分类、slug 归一化、游戏状态提取（纯正则）
 │  ├─ upstream.js             # 上游转发：SSE 真流式直通 + Tee 捕获、非流式、超时
-│  ├─ requestRewrite.js       # 【实验性】请求重写：改写游戏 system、校验、行级 diff
-│  ├─ cast/                   # 【实验性】多 NPC 共演
+│  ├─ requestRewrite.js       # 请求重写：改写游戏 system、校验、行级 diff
+│  ├─ cast/                   # 多 NPC 共演
 │  │  ├─ plan.js              # 指令解析结果 → 在场状态 → 谁先开口
 │  │  ├─ stage.js             # 括号入场/离场、正文点名、在场状态机
 │  │  ├─ registry.js          # 名字/别名 → slug 名册（60s 缓存）
@@ -208,7 +210,7 @@ WorldApartProject/
 │  │  └─ merge.js             # 台词 JSON 转义 + 流内插入（content 内）
 │  ├─ locks.js                # 按 NPC 串行队列
 │  ├─ log.js                  # 环形缓冲（SSE 推送）+ 按天 JSONL
-│  ├─ tts/                    # 【实验性】语音朗读（Windows 内置语音 + 可选 Kokoro 神经语音）
+│  ├─ tts/                    # 语音朗读（Windows 内置语音 + 可选 Kokoro 神经语音）
 │  │  ├─ text.js              # JSON 兜底解包 → 去 markdown → 按模式抽取 → 按句截断
 │  │  ├─ voice.js             # 系统语音枚举（10min 缓存）、音色解析、逐 NPC 设置、性别判定
 │  │  ├─ synth.js             # Windows：PowerShell + WinRT 合成（并发 2 / 20s 超时 / LRU / 可 kill）
@@ -316,7 +318,7 @@ data/  或  data_test/
   摘要事件重复；`scripts/dist.mjs` 改为只补回缺失文件，不再用备份覆盖运行期写入。
   打包 exe 以 `--test` + 假上游跑通真机链路（21 项：事实模块不透传、注入顺序、缓存命中、状态落盘）。
   正式交付版本号为 **0.17.2**（0.17.1 的中间产物被同一版本号的多次构建覆盖过，故统一升位后重新出包）。
-- 已知结论：中文约 1.4 汉字/token；调大 `maxMemoryChars` 不会让记忆变长；默认不干涉思考才与裸模型一致。
+- 已知结论：中文约 1.4 汉字/token；调大 `maxMemoryChars` 不会让记忆变长；开启思考才与裸模型一致（见 0.22.0 思考强度）。
 - 0.18.0：新增**语音朗读**（Windows 内置 WinRT 语音，离线免费、零新增依赖）。默认关闭；
   开启后管理页自动朗读新到的 NPC 回复，执行日志每条可点 ▶ 手动朗读。文本清洗 / 性别判定 /
   音色解析 / 合成链路 / 四个管理接口 / 逐 NPC 音色 均有模块级与端到端回归（详见
@@ -387,6 +389,7 @@ data/  或  data_test/
 - 0.23.5：修「请求重写顺序」：知识召回提前到 `requestRewrite` 前并传 `knowledgeText` 作对照（trigger 条件加 knowledgeText；SYSTEM_PROMPT/cache key/CACHE_VERSION 4）。已出包：`releases/WorldApartNpcAgent-0.23.5-win-portable.exe`（100,096,454 B，2026-12-26）。
 - 0.23.6：知识库召回调优：排除 intimacy/relationlabel 噪声、contextText 去重、FTS 须 title 命中、alias 缓存+跳查询、默认 5/800/0.5；55 条回放命中 55→3、注入 11801→204 字、avg 9.36→5.7ms。已出包：`releases/WorldApartNpcAgent-0.23.6-win-portable.exe`（100,096,492 B，2026-12-26）。
 - 0.23.7：召回调优后复核补丁：`normalizeKnowledge` 一次性 `defaultsVersion:2` 迁移（update 不再改回用户值）、rewrite 后重算 context 再召回、B context 全量、context 去重前移+全文比较、app 默认值 5/800/.5、补断言。已出包：`releases/WorldApartNpcAgent-0.23.7-win-portable.exe`（100,096,060 B，2026-12-26）。
+- 0.24.0：**实验性功能正式化 + 知识库归位**：原 3 个实验性功能（多 NPC 共演 / 请求重写 / 语音朗读）转正式并集中到新「对话增强」一级 tab（页内 3 节子导航）；游戏设定知识库移入「实验功能」页（加「实验性」tag、默认不启用）；默认值按 release/data 对齐 5 项（reasoningEffort low / includeUsage true / requestRewrite.cache.mode exact / coStarWritesMemory true / tts.voices.female deepseek:stella）；7 个一级 tab。`test:thinking-effort` 16（改默认断言）/ `test:knowledge` 14 / `test:game-editor` 全过，浏览器实测通过。已出包：`releases/WorldApartNpcAgent-0.24.0-win-portable.exe`（100,097,285 B，FileVersion/ProductVersion 0.24.0，2027-01-01，SHA-256 72489071…DB933A）。 便携版 --test 冒烟通过。
 
 > 逐条验证证据、修过的缺陷与排障手册见 [docs/verification-log.md](docs/verification-log.md)。
 

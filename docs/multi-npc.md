@@ -3,7 +3,8 @@
 > 状态：**已实现（0.11.0），待真机验收**。
 > 目标版本：`0.11.0`（新增可选子开关，MINOR）；实际交付时按
 > [contributing.md](contributing.md) §1 递增 `package.json` 的 `version`。
-> 定位：**【实验性】**，默认关闭，开启后产生**额外 token 消耗**。
+> 定位：**正式功能**，默认关闭，开启后产生**额外 token 消耗**。
+> 注：0.24.0 起本节三张卡归「对话增强」页（页内 3 节子导航）；文中旧页面名称为当时设计快照。
 
 ## 0. 代价声明（已知并接受）
 
@@ -15,7 +16,7 @@
 | 尾句延迟 | +0.6~1.8s | 仅 A 先说话、B 随后接话（尾部插槽） |
 | 叠加请求重写 | 每轮 +1 次预处理调用，约 5k~8k 字 | 同时开启 `requestRewrite` 时 |
 
-以上是**设计上的固有成本**，不是待优化项：B 若要有独立设定与记忆，就必须独立请求；A 若要真实观测 B，就必须等 B 先说完。产品层用【实验性】【额外 token 消耗】标注并默认关闭来管理这个代价。
+以上是**设计上的固有成本**，不是待优化项：B 若要有独立设定与记忆，就必须独立请求；A 若要真实观测 B，就必须等 B 先说完。产品层用【额外 token 消耗】标注并默认关闭来管理这个代价。
 
 ---
 
@@ -36,7 +37,7 @@
 | 3.3 | 提及 B 时检查 B 是否在记忆库；在库则由括号指引入场/离场 | 在场状态机 + **A 侧即时认识判定**（不建全局名录） |
 | 3.4 | B 入场后变多人对话；不指定角色默认对 A；括号点名则对 B；全员共享记录 | 轮内编排 + 寻址判定 + 公共观测账本 |
 | 3.5 | 模拟配角系统，最小 token，**可单独请求上游**；输出括号动作 + 台词 | 角色卡确定性抽取 + 配角独立请求（主线） |
-| 3.6 | 配角是否写入记忆，默认不启用，提供开关 | `multiNpc.coStarWritesMemory=false` |
+| 3.6 | 配角是否写入记忆（现默认开启，提供开关） | `multiNpc.coStarWritesMemory=true` |
 | 3.7 | 每个 NPC 单独设置“是否支持共演”，默认不启用；未启用的 NPC 不会被邀请 | `data/npcs/<slug>/cast.json={enabled:false}` + 名册门禁 |
 | 3.8 | 显式调试指令 `/invite XXX`、`/add XXX`（入场）、`/leave XXX`、`/remove XXX`（离场） | 指令解析（始终生效）+ 文本剥离 |
 | 3.9 | **NPC 自动进场和离场** 作为可选子开关（默认关闭）：关闭时只认显式指令，台词只作叙事事实；开启时额外按台词调度 | `multiNpc.autoStage=false` |
@@ -273,7 +274,7 @@
     "speakPolicy": "addressed",
     "outputStyle": "script",
     "allowASilence": true,
-    "coStarWritesMemory": false,
+    "coStarWritesMemory": true,
     "transcriptTurns": 8,
     "skipOnTask": true,
     "autoStage": false,
@@ -290,7 +291,7 @@
 | `speakPolicy` | `addressed`：本轮被**点名**、已在场的 B 被**提及**、或新入场时开口；`always`：在场每轮都接 |
 | `outputStyle` | `script`：多人场景统一 `名字：台词`（含 A 自己）；`inherit`：保持 A 的第一人称。默认 `script` |
 | `allowASilence` | 允许 A 在被点名的是 B 时只给极短在旁反应 / 不接话。默认开 |
-| `coStarWritesMemory` | 需求 3.6，默认关 |
+| `coStarWritesMemory` | 需求 3.6，默认开 |
 | `transcriptTurns` | 传给配角的共享对话条数 |
 | `skipOnTask` | 只在**真任务轮**退化单人戏：`## 任务：X` 的标题既不是“闲聊”也不是“话题闲聊”（如采药、委托、切磋）。`## 本次话题` / `## 话题背景` / `## 收尾判定` 属于**话题闲聊**，不退化；玩家显式 `/invite`、`/add` 或直接点名时也不退化 |
 | `autoStage` | **是否允许按台词自动进场/离场**，默认 `false`。关闭时只认 `/invite`、`/add`、`/leave`、`/remove`；开启时额外允许括号动作（`（章籽梦走进来）`/`（章籽梦离开了）`）与直呼其名自动入场 |
@@ -585,7 +586,7 @@ emotion、control 与 intent 只描述你自己（江楚弦）。
 
 ### 5.9 管理页与接口
 
-配置区新增“多 NPC 共演（实验性 / 额外 token）”卡片：
+配置区新增“多 NPC 共演（额外 token）”卡片：
 
 - 总开关、配角上限、一轮调用上限、`speakPolicy`、`outputStyle`、配角写记忆；
 - 当前在场角色列表 + “清空在场”；

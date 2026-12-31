@@ -1,6 +1,6 @@
 # NPC 记忆与游戏设定知识库 · 完整设计
 
-> 状态：**已实现 P0（0.23.0 · 2026-12-26）** —— 世界书 + 私人人物卡 + 召回 + `src/knowledge/`；P1 ledger 未做。
+> 状态：**已实现 P0（0.23.0 · 2026-12-26）**；**0.24.0 起列为实验性功能**（默认不启用）—— 世界书 + 私人人物卡 + 召回 + `src/knowledge/`；P1 ledger 未做。
 > 本文为 NPC 记忆与游戏设定知识库的**唯一完整设计文档**（2026-12-26，合并此前两稿）。
 > 复核：§10 记录 **16 轮**（含 3 次独立复核），第 4 轮「无阻塞确认」、第 5 轮「实施后复核」、第 6–7 轮「完整代码复核 + 回归复测」、第 8–10 轮「管理页 UI 复核 + 回归」、第 11 轮「检索名字复核」、第 12 轮「历史记录回放」、第 13 轮「重写顺序修正」、第 14 轮「召回调优」、第 15–16 轮「调优后复核 + 回归」通过。
 > 关联：[memory-rules.md](memory-rules.md) · [configuration.md](configuration.md) · [contributing.md](contributing.md) · [game-editor.md](game-editor.md) · [api.md](api.md)
@@ -275,7 +275,7 @@ system(游戏原) → [新] 知识召回块 → 外置记忆块 → 外置设定
 - 所有都是 `insertBeforeLastUser` 的**新增 system**，绝不改游戏原文（§2.9）。
 - 优先级口径沿用：**本轮 JSON 输出格式（唯一底线）> 全局/个人提示词 > 长期记忆 > 游戏下发全部内容**。
   知识卡来自游戏设定 = 最底层；**不得声明高于长期记忆**；不复制粘贴 `## 输出格式` 的 JSON 结构。
-- **`requestRewrite` 交互（实验性）：先知识召回 → 再请求重写 → 再注入**：召回在 rewrite 之前算好，作为 `knowledgeText` 传给
+- **`requestRewrite` 交互：先知识召回 → 再请求重写 → 再注入**：召回在 rewrite 之前算好，作为 `knowledgeText` 传给
   `requestRewriter.rewrite(...)`（prompt 加 `【游戏设定知识库（来自游戏源文件，供核对）】` 节；`CACHE_VERSION 3→4`；cache key 加
   `knowledgeHash`）；触发条件扩为 `(memoryText || promptsText || knowledgeText)`；仍**不写 `memoryText` 变量**，最终注入在 rewrite 之后。
 - **多 NPC 共演**：B 的请求由 `runActor` 单独组装（`server.js:1884-1906`，`loadMemory(bCard.slug,800)`）→ 召回传 `owner=bCard.slug`；
@@ -316,7 +316,7 @@ system(游戏原) → [新] 知识召回块 → 外置记忆块 → 外置设定
 | C7 | 同 NPC 落盘走 KeyedQueue，`conversations.jsonl` 只追加（§2.10） | ledger append 走 `KeyedQueue`；原文件只读不改 |
 | C8 | `data/npcs/<slug>/` 目录结构 | 新文件仅加 `memory.jsonl`/`memory.db`（scope=memory）；原文件不动 |
 | C9 | `memory.md` / summarizer / `lastSummaryLine` 水位 / `everyTurns` / `idleFlush` 全保留 | 原样；ledger 只在同水位窗口顺带产出，失败不影响摘要 |
-| C10 | `requestRewrite`（实验性）：**重写 → 注入** | 召回在重写前算好并传 `knowledgeText` 作对照（新增 prompt 节、cache key knowledgeHash、CACHE_VERSION 4）；触发条件为 memoryText / promptsText / knowledgeText 任一非空；不写 memoryText；rewrite 后注入 |
+| C10 | `requestRewrite`：**重写 → 注入** | 召回在重写前算好并传 `knowledgeText` 作对照（新增 prompt 节、cache key knowledgeHash、CACHE_VERSION 4）；触发条件为 memoryText / promptsText / knowledgeText 任一非空；不写 memoryText；rewrite 后注入 |
 | C11 | 多 NPC 共演：B 独立请求、拿不到 A 的私设（AGENTS §1） | B 的召回 owner=bCard.slug；A 只看 B 公开台词；不因 `kb_link` 跨到别人 private |
 | C12 | 一轮最多 2 次发言调用；`multiNpc` 默认关 | 召回纯本地，**不新增模型调用** |
 | C13 | 配置要过 PUT 白名单 / 枚举校验（server.js `handlePutConfig`） | 新键进 `defaults()` + 白名单校验；**默认 false → 关时逐字节一致** |

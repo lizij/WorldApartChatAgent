@@ -206,7 +206,7 @@ export async function synthesize({ text, voiceId, slug = null, cfg }) {
     return {
       ok: false,
       reason: 'voice_unavailable',
-      detail: `云端音色「${voiceId}」不可用。程序不会改用其它音色；请到「实验功能 → 音色」重新选择。`,
+      detail: `云端音色「${voiceId}」不可用。程序不会改用其它音色；请到「对话增强 → 语音朗读 → 音色」重新选择。`,
     };
   }
 
@@ -215,7 +215,7 @@ export async function synthesize({ text, voiceId, slug = null, cfg }) {
     return {
       ok: false,
       reason: 'engine_unavailable',
-      detail: `${cc.reason}。程序不会改用本地音色；请到「实验功能 → 音色 → 云端引擎」配置。`,
+      detail: `${cc.reason}。程序不会改用本地音色；请到「对话增强 → 语音朗读 → 云端引擎」配置。`,
     };
   }
 

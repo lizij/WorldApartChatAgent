@@ -26,10 +26,10 @@ const { REASONING_EFFORTS, defaults, ConfigStore } = cfgMod;
 
 // ---- 1) 默认值与白名单 ----
 const d = defaults();
-assert.equal(d.upstream.reasoningEffort, 'auto');
+assert.equal(d.upstream.reasoningEffort, 'low');
 assert.equal('disableThinking' in d.upstream, false);
 assert.deepEqual(REASONING_EFFORTS, ['auto', 'low', 'high', 'max']);
-ok('defaults: reasoningEffort=auto, no disableThinking, whitelist');
+ok('defaults: reasoningEffort=low, no disableThinking, whitelist');
 
 // ---- 2) prepareUpstreamBody 纯函数 ----
 const c0 = { upstream: { model: 'up-model', reasoningEffort: 'auto' } };
@@ -81,8 +81,8 @@ ok('thinking:null / reasoning_effort:null treated as unset → inject');
 // ---- 3) ConfigStore 迁移：旧 disableThinking 键删掉，不映射档位 ----
 fs.rmSync(path.join(tmp, 'config.json'), { force: true });
 let store = new ConfigStore();
-assert.equal(store.get().upstream.reasoningEffort, 'auto');
-ok('ConfigStore first run: reasoningEffort auto');
+assert.equal(store.get().upstream.reasoningEffort, 'low');
+ok('ConfigStore first run: reasoningEffort low');
 
 fs.writeFileSync(
   path.join(tmp, 'config.json'),
@@ -90,9 +90,9 @@ fs.writeFileSync(
 );
 store = new ConfigStore();
 assert.equal('disableThinking' in store.get().upstream, false);
-assert.equal(store.get().upstream.reasoningEffort, 'auto');
+assert.equal(store.get().upstream.reasoningEffort, 'low');
 assert.equal(JSON.parse(fs.readFileSync(path.join(tmp, 'config.json'), 'utf8')).upstream.disableThinking, undefined);
-ok('legacy disableThinking:true is deleted, reasoningEffort stays auto (no mapping)');
+ok('legacy disableThinking:true is deleted, reasoningEffort falls back to default low (no mapping)');
 
 fs.writeFileSync(
   path.join(tmp, 'config.json'),

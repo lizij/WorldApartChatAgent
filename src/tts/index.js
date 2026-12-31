@@ -117,7 +117,7 @@ export async function pickVoice(slug, cfg) {
         reason: g.reason,
         problem: {
           code: r.problem.code,
-          detail: r.problem.detail.replace('请重新选择', '请到「实验功能 → 音色」重新选择'),
+          detail: r.problem.detail.replace('请重新选择', '请到「对话增强 → 语音朗读 → 音色」重新选择'),
         },
       };
     }
@@ -132,7 +132,7 @@ export async function pickVoice(slug, cfg) {
       voice: null,
       gender,
       reason: g.reason,
-      problem: { code: 'tts_no_voice', detail: '没有任何可用的音色，请先在「实验功能 → 音色」里配置。' },
+      problem: { code: 'tts_no_voice', detail: '没有任何可用的音色，请先在「对话增强 → 语音朗读 → 音色」里配置。' },
     };
   }
   return { voice: pick, gender, reason: `${g.reason}；自动选中第一个可用音色`, problem: null };

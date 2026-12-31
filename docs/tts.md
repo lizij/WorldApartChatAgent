@@ -14,7 +14,7 @@
 
 **形态**
 
-1. 「实验功能」页新增「语音朗读」卡片，其中**自动播放开关默认关闭**；开启后，每条新到的
+1. 「对话增强」页新增「语音朗读」卡片，其中**自动播放开关默认关闭**；开启后，每条新到的
    NPC 回复日志自动朗读。
 2. 「执行日志」每条成功的 NPC 回复带 **▶ 播放** 按钮，可手动朗读。
 
@@ -133,7 +133,7 @@
 #### `voice.js`
 
 - **枚举**：WinRT `AllVoices` 里 `Language` 以 `zh` 开头的语音，缓存 10 分钟。
-  枚举本身要起一次 PowerShell（约 0.4s），只在打开实验功能页/首次合成时调用。
+  枚举本身要起一次 PowerShell（约 0.4s），只在打开对话增强页/首次合成时调用。
 - **音色解析优先级**：逐 NPC `voice.json` → 全局 `tts.voices.male/female` →
   系统里第一个中文语音 → 失败（返回 `tts_no_voice`）。
 - **性别判定**（仅 `gender:'auto'`）：
@@ -271,7 +271,7 @@ data*/tmp/tts/                 # 合成临时目录（job.json / *.wav），启�
 
 ## 4. 管理页改动（`public/`）
 
-### 4.1 实验功能页：「语音朗读」卡片
+### 4.1 对话增强页：「语音朗读」卡片
 
 放在「请求重写」卡片之后。**引擎是音色的一部分，不再单独成卡片**：
 卡片内顺序为 自动朗读 → 朗读范围 → **【音色】小节（引擎 + 男女声）** → 语速/音调/字数 → 音量/默认音色 → 保存。
@@ -421,7 +421,7 @@ data*/tmp/tts/                 # 合成临时目录（job.json / *.wav），启�
 1. `card.js` 导出 `latestIntake`；`src/tts/`（`text` → `voice` → `synth` → `index`）
 2. `detail` 补 `slug`；`config.js` 默认值；`handlePutConfig` 校验；`server.on('close')` 挂 `tts.shutdown()`
 3. 4 个接口 + `/api/npcs/:slug/voice` + status/config/npcs 字段
-4. 实验功能「语音朗读」卡片 + 试听 + `style.css`
+4. 对话增强「语音朗读」卡片 + 试听 + `style.css`
 5. 执行日志 ▶ 播放 + `语音` 筛选 + 日志码中文
 6. NPC 记忆页语音块
 7. Electron autoplay 开关
@@ -445,7 +445,7 @@ data*/tmp/tts/                 # 合成临时目录（job.json / *.wav），启�
 | 关服回收子进程 | `server.on('close', () => idleFlusher.stop())`（L1957）旁加 `tts.shutdown()` |
 | 日志播放按钮 | `public/app.js` `renderLog()` 的 `.log-head`（约 L950） |
 | 自动播放挂载 | `public/app.js` `connectEvents()` 的 `msg.type === 'log'` 分支（约 L1027），**不要挂 `addLog()`** |
-| 实验功能卡片 | `public/index.html` `#tab-labs`（约 L101） |
+| 对话增强卡片 | `public/index.html` `#tab-labs`（约 L101） |
 | 日志筛选 chip | `public/index.html` `#kindFilters`（约 L164） |
 | 日志类型中文 | `public/app.js` `KIND_LABELS`（L375）/ `ERROR_TEXT_LABELS` |
 | 徽章样式 | `public/style.css`（`.badge.*` 约 L129、`.log-item.*` 约 L120） |
@@ -549,7 +549,7 @@ Node execFile('powershell.exe', ['-NoProfile','-NonInteractive','-ExecutionPolic
 
 ### 13.3 管理页实测（浏览器）
 
-- 实验功能页：卡片渲染正常，男/女声自动填入 `Kangkang`/`Huihui`，无可用语音时显示安装提示。
+- 对话增强页：卡片渲染正常，男/女声自动填入 `Kangkang`/`Huihui`，无可用语音时显示安装提示。
 - 保存语音设置 → `✓ 语音设置已保存`，回读一致。
 - 自动朗读开关 → 提示「只播之后的新回复」，水位正确记为当前最大 `seq`。
 - 新回复到达 → 自动合成（日志 `auto:true`、`synthMs:417`、音色按 NPC 判定）。
@@ -1051,7 +1051,7 @@ tts-engines/kokoro/model.int8.onnx         114,202,993 B (108.91 MiB)  ← .giti
 
 | 项 | 结果 |
 | --- | --- |
-| 实验功能页卡片数 | 3（多 NPC 共演 / 请求重写 / 语音朗读），引擎卡片已并入 |
+| 对话增强页卡片数 | 3（多 NPC 共演 / 请求重写 / 语音朗读），引擎卡片已并入 |
 | 卡片内元素顺序 | 自动朗读 → 朗读范围 → 【音色】→ 引擎 → Kokoro 状态 → 男/女声 → 试听 → 语速/音调/字数 → 音量/默认音色 |
 | kokoro 下男/女声下拉 | `zm_yunxi` / `zf_xiaoxiao, zf_xiaoyi` |
 | windows 下男/女声下拉 | 3 个系统语音，默认选中 `Microsoft Kangkang` / `Microsoft Huihui` |
@@ -1072,8 +1072,8 @@ tts-engines/kokoro/model.int8.onnx         114,202,993 B (108.91 MiB)  ← .giti
 | --- | --- | --- | --- |
 | 1 | Kokoro 音色配置从前端拿不到 | `loadTtsEngines` 从 `/api/status` 读 `tts.kokoro.voiceMale/voiceFemale`，但该接口**没有这两项** → 每次重载页面 Kokoro 音色都回退成第一个（存的小艺显示成晓晓） | `/api/tts/voices` 的 `engines.kokoro` 增加 `voiceMale/voiceFemale/threads`，前端改从该接口读取 |
 | 2 | 首屏并发竞态 | `loadConfig()` 可能在 `loadStatus()` 之前完成，此时 `statusCache` 为空被判为"未安装"，把引擎下拉**强制重置为 windows**，覆盖掉 `loadTtsEngines` 已设好的 kokoro | 只有**确认未安装**时才降级；未知状态下忠实显示配置值（后端本就会自动回退） |
-| 3 | 切页重复枚举系统语音 | `ttsVoicesLoaded` 只写不读，每次切到「实验功能」都重新起 PowerShell 枚举（约 0.4s） | `loadTtsEngines` 增加 `if (ttsVoicesLoaded && !force) return`，命中时只重填下拉 |
-| 4 | NPC 页拿不到 Kokoro 音色清单 | 没先打开「实验功能」就直接进 NPC 页时，`ttsKokoro.voices` 为空 → 专属音色下拉不显示 | `loadNpcDetail` 在清单未加载时先 `await loadTtsEngines()`；切到 NPC tab 时也触发一次 |
+| 3 | 切页重复枚举系统语音 | `ttsVoicesLoaded` 只写不读，每次切到「对话增强」都重新起 PowerShell 枚举（约 0.4s） | `loadTtsEngines` 增加 `if (ttsVoicesLoaded && !force) return`，命中时只重填下拉 |
+| 4 | NPC 页拿不到 Kokoro 音色清单 | 没先打开「对话增强」就直接进 NPC 页时，`ttsKokoro.voices` 为空 → 专属音色下拉不显示 | `loadNpcDetail` 在清单未加载时先 `await loadTtsEngines()`；切到 NPC tab 时也触发一次 |
 
 另外清理：`install.js` 未使用的 `MODEL_FILES` 导入。
 

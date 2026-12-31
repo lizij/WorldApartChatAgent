@@ -1,5 +1,6 @@
 # 思考强度设置（替代「禁用思考链」）· 方案评估
 
+> 注：本文为 0.22.0 当时的方案评估快照。0.24.0 起 `upstream.reasoningEffort` 默认值改为 `low`（见 [formalize-features.md](formalize-features.md)）。
 > 状态：**已实现（0.22.0，2026-12-25）** · 方案评估即实施依据
 > 触发：`upstream.disableThinking` 经过实际体验没有用（2026-10-16 真机 A/B：禁用思考反而让 NPC
 > 忽略 system 里的复杂规则），用户要求下线「禁用思考链」，重新设计为「模型的思考强度」设置。

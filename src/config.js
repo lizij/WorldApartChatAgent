@@ -84,11 +84,12 @@ export function defaults() {
       // low / high / max = NPC 对话请求顶层补 reasoning_effort（只在调用方没带
       // thinking / reasoning_effort 时）。2026-10-16 实测禁用思考会让 NPC 忽略
       // system 里的复杂约束；旧的 upstream.disableThinking 已下线（旧键启动时自动清理）。
-      reasoningEffort: 'auto',
+      // 默认 low（与 release/data 现用设置一致）；要跟随模型默认选 auto。
+      reasoningEffort: 'low',
       // 流式请求是否额外要求上游返回 usage（stream_options.include_usage）。
-      // 默认关闭：避免多出的「choices: []」汇总 chunk 影响游戏端 SSE 解析。
-      // 开启后可在执行日志里看到每轮精确 token 总数；关闭时按字符估算。
-      includeUsage: false,
+      // 默认开启：执行日志可看到每轮精确 token 总数。
+      // 个别游戏端可能不兼容多出的「choices: []」汇总 chunk，可关闭（关闭时按字符估算）。
+      includeUsage: true,
       connectTimeoutMs: 15000,
       requestTimeoutMs: 300000,
     },
@@ -127,24 +128,24 @@ export function defaults() {
       enabled: true,
       global: '',
     },
-    // 请求重写（实验性）：转发前额外调用一次上游，把游戏 system 中与本工具外置内容
+    // 请求重写：转发前额外调用一次上游，把游戏 system 中与本工具外置内容
     // 冲突的部分删除或改写。默认关闭：每轮多一次 system 量级的输入+输出，首字延迟明显增加。
     requestRewrite: {
       enabled: false,
       maxTokens: 6000,
       timeoutMs: 60000,
       temperature: 0.2,
-      // 缓存机制（默认不启用）：none | exact。
+      // 缓存机制：none | exact（默认 exact）。
       // exact = 机制 1「模块级指纹缓存」：单个 system 模块原文 + 外置设定/记忆不变时
       //         复用上次已校验的草稿；只有变化的模块才送去重写，全部命中时不调用上游。
       cache: {
-        mode: 'none',
+        mode: 'exact',
         // 全局 LRU 上限；每个机制单独一个 data/rewrite-cache-<mode>.json
         maxEntries: 1000,
         ttlDays: 7,
       },
     },
-    // 多 NPC 共演（实验性）：默认关闭。开启后每轮可能多一次配角请求，
+    // 多 NPC 共演：默认关闭。开启后每轮可能多一次配角请求，
     // token 与延迟都会增加；关闭时请求体与原先逐字节一致。
     multiNpc: {
       enabled: false,
@@ -158,8 +159,8 @@ export function defaults() {
       outputStyle: 'script',
       // 玩家点名 B 时，A 可以只给一个在旁反应
       allowASilence: true,
-      // B 是否写入自己的长期记忆（需求 3.6，默认关）
-      coStarWritesMemory: false,
+      // B 是否写入自己的长期记忆（默认开）
+      coStarWritesMemory: true,
       transcriptTurns: 8,
       // 检测到任务/话题模块时本轮退化为单人戏
       skipOnTask: true,
@@ -189,7 +190,7 @@ export function defaults() {
       // 全局男/女音色，统一 ID：<引擎>:<音色>
       //   windows:Microsoft Huihui / kokoro:zf_xiaoyi / deepseek:stella
       // 配了就必须用它：取不到时报错跳过本条朗读，不会换引擎或换音色（见 docs/tts.md §19）。
-      voices: { male: 'windows:Microsoft Kangkang', female: 'windows:Microsoft Huihui' },
+      voices: { male: 'windows:Microsoft Kangkang', female: 'deepseek:stella' },
       // 性别判定失败时用哪个音色
       defaultGender: 'female',
       // 合成参数（逐 NPC 可覆盖；云端引擎不支持 rate/pitch，会被忽略）
