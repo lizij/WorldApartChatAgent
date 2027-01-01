@@ -394,6 +394,7 @@ data/  或  data_test/
 - 0.26.2：**修视频管理原生音量控件置灰**：弹层底部自绘 `#geVideoMute`/`#geVideoVolume` 滑杆（`geVideoVolumeUpdate/Input/MuteClick`，`geVideoLastVolume`），`volumechange` 同步 `<audio>` 音量；CSS 藏原生置灰控件。`test:video-manager` 5 项 PASS。已出包：`releases/WorldApartNpcAgent-0.26.2-win-portable.exe`（100,173,780 B，FileVersion/ProductVersion 0.26.2，2027-01-02，SHA-256 DF42DB02…B2DDC）。
 - 0.27.0：**整套播放控件统一自绘**：去 `<video controls>`，弹层自绘 `.ge-video-controls`（播放/时间/进度条/音量/倍速/全屏，`geVideoUpdateUI/PlayClick/ProgressInput/RateChange/FullscreenClick`，键盘 Space/←→/m/f）；`test:video-manager` 5 项 PASS。已出包：`releases/WorldApartNpcAgent-0.27.0-win-portable.exe`（100,173,624 B，FileVersion/ProductVersion 0.27.0，2027-01-02，SHA-256 57143DC0…A31D1）。
 - 0.28.0：**视频库分页 + 返回保留滚动**：视频管理 NPC 列表 `videoPageSize=24` 分页（`#geVideoPrev`/`#geVideoPage`/`#geVideoNext`，`geVideoGoPage`），搜索回第 1 页；`videoScrollTop` 记住列表滚动，`geBackToVideoList` 还原。`test:video-manager` 5 项 PASS。已出包：`releases/WorldApartNpcAgent-0.28.0-win-portable.exe`（100,174,878 B，FileVersion/ProductVersion 0.28.0，2027-01-02，SHA-256 39F5BA7C…EBC6）。
+- 0.28.1：**修全屏铺满 + 视频库分页数量自适应**：`:fullscreen` 下 `.ge-video-modal-box` 100vw×100vh 铺满、video 取消 88vw/80vh 改 `flex:1 1 0`+`object-fit:contain`；`geVideoAutoPageSize()` 按列数×3 动态页大小（856 宽 12/页、1920 宽 27/页）。`test:video-manager` 5 项 PASS。已出包：`releases/WorldApartNpcAgent-0.28.1-win-portable.exe`（100,175,314 B，FileVersion/ProductVersion 0.28.1，2027-01-02，SHA-256 0EEF93A2…75F9）。
 
 > 逐条验证证据、修过的缺陷与排障手册见 [docs/verification-log.md](docs/verification-log.md)。
 

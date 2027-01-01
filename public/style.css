@@ -539,6 +539,11 @@ select:focus { border-color: var(--accent); }
 .ge-video-modal[hidden] { display: none; }
 .ge-video-modal-box { position: relative; max-width: 92vw; max-height: 92vh; background: #000; padding: 8px; display: flex; flex-direction: column; gap: 6px; }
 .ge-video-modal-box video { display: block; max-width: 88vw; max-height: 80vh; background: #000; }
+.ge-video-modal-box:fullscreen { width: 100vw; height: 100vh; max-width: none; max-height: none; padding: 0; gap: 0; }
+.ge-video-modal-box:fullscreen video { flex: 1 1 0; width: 100%; min-height: 0; max-width: none; max-height: none; object-fit: contain; }
+.ge-video-modal-box:fullscreen .ge-video-controls { flex: 0 0 auto; padding: 10px 14px; }
+.ge-video-modal-box:fullscreen .ge-video-modal-foot { flex: 0 0 auto; padding: 0 14px 8px; }
+.ge-video-modal-box:fullscreen .ge-video-modal-close { top: 10px; right: 10px; }
 .ge-video-modal-foot { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 .ge-video-modal-title { color: #ddd; font-size: 12px; padding: 0 2px; }
 .ge-video-modal-close { position: absolute; right: 4px; top: 4px; z-index: 2; width: 28px; height: 28px; border: 0; border-radius: 50%; background: rgba(0, 0, 0, .6); color: #fff; font-size: 18px; line-height: 24px; cursor: pointer; }

@@ -1536,11 +1536,29 @@ function geVideoCardHtml(v) {
     <div class="ge-video-sub">${esc(geVideoDur(v.durationSec))} · ${esc(geVideoSize(v.size))}</div></div></div>`;
 }
 
+// 视频库每页 3 整行：列数随 .ge-card-grid 的 auto-fill 宽度自适应（minmax(168px,1fr) + gap 12）。
+const GE_VIDEO_GRID_MIN = 168;
+const GE_VIDEO_GRID_GAP = 12;
+const GE_VIDEO_PAGE_ROWS = 3;
+function geVideoAutoPageSize() {
+  const list = $('#geVideoList');
+  const w = list ? list.clientWidth : 0;
+  if (!w) return geState.videoPageSize || 24;
+  const cols = Math.max(1, Math.floor((w + GE_VIDEO_GRID_GAP) / (GE_VIDEO_GRID_MIN + GE_VIDEO_GRID_GAP)));
+  return cols * GE_VIDEO_PAGE_ROWS;
+}
+
 function geRenderVideoList() {
   const q = String(geState.videoQ || '').trim().toLowerCase();
   let arr = geState.videoList || [];
   if (q) arr = arr.filter((n) => `${n.id} ${n.name} ${n.title || ''}`.toLowerCase().includes(q));
   const totalVideos = arr.reduce((s, n) => s + (n.videoCount || 0), 0);
+  const autoSize = geVideoAutoPageSize();
+  if (autoSize !== geState.videoPageSize) {
+    const firstIndex = Math.max(0, (geState.videoPage - 1) * (geState.videoPageSize || 24));
+    geState.videoPageSize = autoSize;
+    geState.videoPage = Math.floor(firstIndex / autoSize) + 1;
+  }
   const size = geState.videoPageSize || 24;
   const pages = Math.max(1, Math.ceil(arr.length / size));
   const page = Math.min(Math.max(1, geState.videoPage || 1), pages);
@@ -1874,6 +1892,12 @@ function geOnShow() {
   const gvRate = $('#geVideoRate'); if (gvRate) gvRate.addEventListener('change', geVideoRateChange);
   const gvFs = $('#geVideoFullscreen'); if (gvFs) gvFs.addEventListener('click', geVideoFullscreenClick);
   document.addEventListener('fullscreenchange', geVideoUpdateUI);
+  let geVideoResizeTimer = null;
+  window.addEventListener('resize', () => {
+    if (geState.tab !== 'video' || !geState.videoLoaded || geState.videoNpc) return;
+    clearTimeout(geVideoResizeTimer);
+    geVideoResizeTimer = setTimeout(() => { if (geState.tab === 'video' && geState.videoLoaded && !geState.videoNpc) geRenderVideoList(); }, 120);
+  });
 })();
 
 // —— Tabs ——

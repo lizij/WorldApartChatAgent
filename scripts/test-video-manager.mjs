@@ -198,6 +198,7 @@ try {
 // ---- 5) 前端接线静态检查 ----
 const appJs = fs.readFileSync(new URL('../public/app.js', import.meta.url), 'utf8');
 const html = fs.readFileSync(new URL('../public/index.html', import.meta.url), 'utf8');
+const css = fs.readFileSync(new URL('../public/style.css', import.meta.url), 'utf8');
 assert.ok(html.includes('data-ge-tab="video"') && html.includes('id="geVideoPane"') && html.includes('id="geVideoModal"'));
 assert.ok(appJs.includes('geLoadVideoList') && appJs.includes('geOpenVideoNpc') && appJs.includes('geCaptureVideoPoster'));
 assert.ok(appJs.includes('geVideoAudioAttach') && appJs.includes('geVideoAudioSync') && html.includes('id="geVideoPlayer"'));
@@ -207,6 +208,8 @@ assert.ok(html.includes('id="geVideoPlay"') && html.includes('id="geVideoProgres
 assert.ok(!html.includes('id="geVideoPlayer" controls'), 'native video controls removed');
 assert.ok(html.includes('id="geVideoPrev"') && html.includes('id="geVideoNext"') && html.includes('id="geVideoPage"'), 'video pager present');
 assert.ok(appJs.includes('geVideoGoPage') && appJs.includes('videoPageSize') && appJs.includes('videoScrollTop'), 'video pagination + scroll restore wiring');
-ok('frontend wiring: nav button, pane, modal, canvas poster fallback, audio sync + copy + volume UI + full controls + pager present');
+assert.ok(appJs.includes('geVideoAutoPageSize') && appJs.includes('GE_VIDEO_PAGE_ROWS'), 'adaptive page size wiring present');
+assert.ok(css.includes('.ge-video-modal-box:fullscreen') && css.includes('object-fit: contain'), 'fullscreen fill layout css present');
+ok('frontend wiring: nav button, pane, modal, canvas poster fallback, audio sync + copy + volume UI + full controls + pager + adaptive + fullscreen css present');
 
 console.log(`\n全部通过（${passed} 项）。tmp=${tmp}`);
