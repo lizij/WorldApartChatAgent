@@ -210,6 +210,7 @@ assert.ok(html.includes('id="geVideoPrev"') && html.includes('id="geVideoNext"')
 assert.ok(appJs.includes('geVideoGoPage') && appJs.includes('videoPageSize') && appJs.includes('videoScrollTop'), 'video pagination + scroll restore wiring');
 assert.ok(appJs.includes('geVideoAutoPageSize') && appJs.includes('GE_VIDEO_PAGE_ROWS'), 'adaptive page size wiring present');
 assert.ok(css.includes('.ge-video-modal-box:fullscreen') && css.includes('object-fit: contain'), 'fullscreen fill layout css present');
-ok('frontend wiring: nav button, pane, modal, canvas poster fallback, audio sync + copy + volume UI + full controls + pager + adaptive + fullscreen css present');
+assert.ok(appJs.includes('geVideoFsWake') && appJs.includes('ge-video-fs-idle') && css.includes('.ge-video-fs-idle'), 'fullscreen auto-hide wiring present');
+ok('frontend wiring: nav button, pane, modal, canvas poster fallback, audio sync + copy + volume UI + full controls + pager + adaptive + fullscreen css/auto-hide present');
 
 console.log(`\n全部通过（${passed} 项）。tmp=${tmp}`);

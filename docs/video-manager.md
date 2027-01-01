@@ -1,6 +1,6 @@
 # 游戏编辑器「视频管理」子 tab · 方案评估
 
-> 日期：2027-01-02 · 状态：**已实现并已出包（0.28.1，2027-01-02）· 复核 2 轮**
+> 日期：2027-01-02 · 状态：**已实现并已出包（0.28.2，2027-01-02）· 复核 2 轮**
 > 关联：[game-editor.md](game-editor.md) · [npc-video-research.md](npc-video-research.md)
 > **用户 2027-01-02 已拍板**：① 留影石 + 结缘 + **NPC 场景视频都做**；② 预览图**优先官方 Photography 截图**。原提 ffmpeg 首帧兜底因 `contributing.md` §2.13 子进程红线改为**前端 canvas 首帧**（见 §10）。
 
@@ -365,3 +365,14 @@
 - **窗口最大化后分页数量自适应**：`geVideoAutoPageSize()` = `floor((list.clientWidth + 12) / (168 + 12)) * 3`（3 整行，与 `.ge-card-grid` auto-fill 同参数）；`geRenderVideoList` 发现 pageSize 变化时按 firstIndex 换算当前页（不丢位置），`window resize` 120ms 防抖重算并重渲染。实测：宽 856 → 4 列 ×3 = 12/页（`1 / 39`）；模拟 1920 → 9 列 ×3 = 27/页（`1 / 18`），无残行。
 - **验证**：`npm run test:video-manager` 5 项 PASS（+ adaptive/fullscreen CSS 静态断言）；browser 实测 0 console error。
 - **0.28.1 出包（2027-01-02）**：`releases/WorldApartNpcAgent-0.28.1-win-portable.exe`，100,175,314 B，FileVersion/ProductVersion 0.28.1，SHA-256 `0EEF93A2704563E3245CDECE3F8FC2835C30AB6A0DAE86A44907EE3F351375F9`；`--test` 冒烟 version 0.28.1 / isTest true / dataDir data_test / videos 466·749 / adaptive=true / fullscreenCss=true；CloseMainWindow 后 0 残留。
+
+---
+
+## 16. 0.28.2 修复（2027-01-02）：全屏改沉浸式（视频铺满、控件/标题自动隐藏）
+
+- **问题**：0.28.1 全屏仍把 `.ge-video-controls` 和左下角 `.ge-video-modal-foot` 留在文档流里，各占一行，video 被压到 856×776（不是真全屏）。
+- **修法**：`:fullscreen` 下 video 改 `position:absolute; inset:0; width:100%; height:100%; object-fit:contain`，真正铺满 100vw×100vh；`.ge-video-controls`/`.ge-video-modal-foot`/`.ge-video-modal-close` 改绝对定位浮层（底部渐变底、z-index 2/3），不再占视频空间。
+  新增 `geVideoFsWake()/geVideoFsStop()` + `.ge-video-fs-idle`：全屏播放中 2.2s（`GE_VIDEO_FS_IDLE_MS`）无操作自动隐藏三层（opacity 0、pointer-events none、cursor none），`mousemove`/`pointerdown`/按键/play/pause 唤醒并重置，暂停时保持显示，退出全屏/关弹层清理。
+- **实测（browser）**：全屏 box 856×850、video 856×850（0.28.1 为 856×776）；500ms 时 controls opacity 1；静置 2.6s 后 `.ge-video-fs-idle`、controls/foot/close opacity 0、cursor none；mousemove 后 class 移除、opacity 1；exit 后按钮回「全屏」、class 清除。
+- **测试**：`npm run test:video-manager` 5 项 PASS（+ auto-hide 静态断言）。
+- **0.28.2 出包（2027-01-02）**：`releases/WorldApartNpcAgent-0.28.2-win-portable.exe`，100,174,561 B，FileVersion/ProductVersion 0.28.2，SHA-256 `D741448CBFD16ED237DC9534C33887969C57FCB8409A23F199BC5773F63554B5`；`--test` 冒烟 version 0.28.2 / isTest true / dataDir data_test / videos 466·749 / autohide=true / fullscreen=true；CloseMainWindow 后 0 残留。

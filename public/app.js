@@ -1709,6 +1709,8 @@ function geVideoAudioRate() {
 }
 // —— 统一自绘的播放控件条（不用原生 controls：mp4 无音轨会让原生音量控件置灰、风格割裂） ——
 let geVideoUiSeeking = false;
+let geVideoFsIdleTimer = null;
+const GE_VIDEO_FS_IDLE_MS = 2200;
 function geVideoClock(sec) {
   const s = Math.max(0, Math.floor(Number(sec) || 0));
   return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
@@ -1732,6 +1734,8 @@ function geVideoUpdateUI() {
 }
 function geVideoPlayClick() {
   const v = $('#geVideoPlayer'); if (!v) return;
+  const box = document.querySelector('.ge-video-modal-box');
+  if (box && box.classList.contains('ge-video-fs-idle')) { geVideoFsWake(); return; }
   if (v.paused || v.ended) { const r = v.play(); if (r && r.catch) r.catch(() => {}); } else v.pause();
 }
 function geVideoProgressInput(e) {
@@ -1749,6 +1753,25 @@ function geVideoFullscreenClick() {
   if (!box) return;
   if (document.fullscreenElement) { try { document.exitFullscreen(); } catch {} }
   else if (box.requestFullscreen) { try { box.requestFullscreen().catch(() => {}); } catch {} }
+}
+function geVideoFsWake() {
+  const box = document.querySelector('.ge-video-modal-box');
+  if (!box) return;
+  box.classList.remove('ge-video-fs-idle');
+  if (geVideoFsIdleTimer) { clearTimeout(geVideoFsIdleTimer); geVideoFsIdleTimer = null; }
+  if (!document.fullscreenElement) return;
+  const v = $('#geVideoPlayer');
+  if (v && !v.paused && !v.ended) {
+    geVideoFsIdleTimer = setTimeout(() => {
+      geVideoFsIdleTimer = null;
+      if (document.fullscreenElement) box.classList.add('ge-video-fs-idle');
+    }, GE_VIDEO_FS_IDLE_MS);
+  }
+}
+function geVideoFsStop() {
+  if (geVideoFsIdleTimer) { clearTimeout(geVideoFsIdleTimer); geVideoFsIdleTimer = null; }
+  const box = document.querySelector('.ge-video-modal-box');
+  if (box) box.classList.remove('ge-video-fs-idle');
 }
 // 原生的 video 音量控件因 mp4 无音轨被 Chromium 置灰 → 弹层底部自带可用的音量滑杆 + 静音/解除静音。
 function geVideoVolumeUpdate() {
@@ -1802,6 +1825,7 @@ function geOpenVideoModal(id) {
   p.poster = geVideoPosterCache.get(id) || '';
   p.src = '/api/game-editor/video/' + encodeURIComponent(id);
   modal.hidden = false;
+  geVideoFsStop();
   geVideoAudioAttach(m.v.audioTracks);
   geVideoVolumeUpdate();
   p.playbackRate = 1;
@@ -1811,6 +1835,7 @@ function geOpenVideoModal(id) {
 }
 function geCloseVideoModal() {
   const modal = $('#geVideoModal'); const p = $('#geVideoPlayer');
+  geVideoFsStop();
   geVideoAudioClear();
   geVideoUiSeeking = false;
   try { if (document.fullscreenElement) document.exitFullscreen(); } catch {}
@@ -1846,10 +1871,16 @@ function geOnShow() {
   bind('#geVideoModalClose', 'click', geCloseVideoModal);
   const gvModal = $('#geVideoModal');
   if (gvModal) gvModal.addEventListener('click', (e) => { if (e.target === gvModal) geCloseVideoModal(); });
+  const gvBox = document.querySelector('.ge-video-modal-box');
+  if (gvBox) {
+    gvBox.addEventListener('mousemove', geVideoFsWake);
+    gvBox.addEventListener('pointerdown', geVideoFsWake);
+  }
   document.addEventListener('keydown', (e) => {
     if (!gvModal || gvModal.hidden) return;
     if (e.key === 'Escape') { geCloseVideoModal(); return; }
     if (e.target && /^(INPUT|SELECT|TEXTAREA|BUTTON)$/.test(e.target.tagName)) return;
+    geVideoFsWake();
     const v = $('#geVideoPlayer'); if (!v) return;
     if (e.key === ' ') { e.preventDefault(); geVideoPlayClick(); }
     else if (e.key === 'ArrowRight') { v.currentTime = Math.min(v.duration || 0, v.currentTime + 5); }
@@ -1874,6 +1905,9 @@ function geOnShow() {
     gvPlayer.addEventListener('durationchange', geVideoUpdateUI);
     gvPlayer.addEventListener('timeupdate', geVideoUpdateUI);
     gvPlayer.addEventListener('progress', geVideoUpdateUI);
+    gvPlayer.addEventListener('play', geVideoFsWake);
+    gvPlayer.addEventListener('pause', geVideoFsWake);
+    gvPlayer.addEventListener('ended', geVideoFsWake);
     gvPlayer.addEventListener('click', geVideoPlayClick);
     gvPlayer.addEventListener('dblclick', geVideoFullscreenClick);
   }
@@ -1891,7 +1925,7 @@ function geOnShow() {
   }
   const gvRate = $('#geVideoRate'); if (gvRate) gvRate.addEventListener('change', geVideoRateChange);
   const gvFs = $('#geVideoFullscreen'); if (gvFs) gvFs.addEventListener('click', geVideoFullscreenClick);
-  document.addEventListener('fullscreenchange', geVideoUpdateUI);
+  document.addEventListener('fullscreenchange', () => { geVideoUpdateUI(); geVideoFsWake(); });
   let geVideoResizeTimer = null;
   window.addEventListener('resize', () => {
     if (geState.tab !== 'video' || !geState.videoLoaded || geState.videoNpc) return;
