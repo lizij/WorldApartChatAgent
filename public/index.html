@@ -454,6 +454,7 @@
         <nav class="ge-nav">
           <button class="ge-nav-btn active" data-ge-tab="npc">人物设定</button>
           <button class="ge-nav-btn" data-ge-tab="world">世界设定</button>
+          <button class="ge-nav-btn" data-ge-tab="video">视频管理</button>
           <button class="ge-nav-btn" data-ge-tab="settings">游戏设置</button>
         </nav>
       </aside>
@@ -510,6 +511,23 @@
           </div>
         </div>
 
+        <div id="geVideoPane" class="ge-pane-body" hidden>
+          <div id="geVideoListView">
+            <div class="ge-toolbar">
+              <input id="geVideoSearch" class="ge-search" placeholder="搜索 NPC 姓名、称号或编号" />
+              <button class="btn" id="geVideoGo">搜索</button>
+            </div>
+            <div id="geVideoList" class="ge-card-grid"></div>
+            <div class="ge-pager">
+              <button class="btn sm" id="geVideoPrev">上一页</button>
+              <span class="ge-page-num" id="geVideoPage"></span>
+              <button class="btn sm" id="geVideoNext">下一页</button>
+            </div>
+            <p class="hint" id="geVideoCount"></p>
+          </div>
+          <div id="geVideoNpcView" class="ge-detail" hidden></div>
+        </div>
+
         <div id="geSettingsPane" class="ge-pane-body" hidden>
           <div class="ge-setting-card">
             <h3>选择游戏目录</h3>
@@ -522,6 +540,35 @@
             </div>
             <input type="file" id="geDirPicker" webkitdirectory hidden />
           </div>
+        </div>
+      </div>
+    </div>
+
+    <div id="geVideoModal" class="ge-video-modal" hidden>
+      <div class="ge-video-modal-box">
+        <button class="ge-video-modal-close" id="geVideoModalClose" aria-label="关闭">×</button>
+        <video id="geVideoPlayer" playsinline preload="metadata"></video>
+        <div class="ge-video-controls" id="geVideoControls">
+          <button type="button" class="ge-video-ctrl-btn" id="geVideoPlay" aria-label="播放">▶</button>
+          <span class="ge-video-time" id="geVideoTime">0:00 / 0:00</span>
+          <input type="range" class="ge-video-progress" id="geVideoProgress" min="0" max="1" step="0.01" value="0" aria-label="播放进度" />
+          <span class="ge-video-volume">
+            <button type="button" class="ge-video-ctrl-btn ge-video-mute" id="geVideoMute" aria-label="静音">🔊</button>
+            <input type="range" class="ge-video-volume-slider" id="geVideoVolume" min="0" max="1" step="0.01" value="1" aria-label="音量" />
+            <span class="ge-video-volume-value" id="geVideoVolumeValue">100%</span>
+          </span>
+          <select id="geVideoRate" class="ge-video-rate" aria-label="播放速度">
+            <option value="0.5">0.5x</option>
+            <option value="0.75">0.75x</option>
+            <option value="1" selected>1x</option>
+            <option value="1.25">1.25x</option>
+            <option value="1.5">1.5x</option>
+            <option value="2">2x</option>
+          </select>
+          <button type="button" class="ge-video-ctrl-btn" id="geVideoFullscreen" aria-label="全屏">全屏</button>
+        </div>
+        <div class="ge-video-modal-foot">
+          <div class="ge-video-modal-title" id="geVideoModalTitle"></div>
         </div>
       </div>
     </div>

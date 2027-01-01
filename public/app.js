@@ -1032,7 +1032,15 @@ const geState = {
   status: null, tab: 'npc', page: 1, total: 0, pageSize: 24, q: '', only: false,
   npcList: [], npc: null, npcDraft: null, npcEntry: '', npcLang: 'zh-Hans',
   worldList: [], world: null, worldDraft: null, worldLang: 'zh-Hans',
+  videoLoaded: false, videoList: [], videoSummary: null, videoNpc: null, videoQ: '', videoMissing: [],
+  videoPage: 1, videoPageSize: 24, videoScrollTop: 0,
 };
+let geVideoLoading = false;
+const geVideoPosterCache = new Map();
+const geVideoPosterJobs = new Set();
+let geVideoAudioNodes = [];
+let geVideoAudioTimer = null;
+let geVideoLastVolume = 1;
 
 // 浏览器 textarea 会把值里的 CRLF 归一化成 LF（游戏旧补丁里 rule.worldview 是 CRLF）：
 // 比较时先归一（否则没改也会被当成改动 → 把原版换行磨掉）；真要保存时把原换行风格补回去。
@@ -1049,21 +1057,56 @@ function geActivateSub(tab) {
   $$('[data-ge-tab]').forEach((b) => b.classList.toggle('active', b.dataset.geTab === tab));
   const np = $('#geNpcPane');
   const wp = $('#geWorldPane');
+  const vp = $('#geVideoPane');
   const sp = $('#geSettingsPane');
   if (np) np.hidden = tab !== 'npc';
   if (wp) wp.hidden = tab !== 'world';
+  if (vp) vp.hidden = tab !== 'video';
   if (sp) sp.hidden = tab !== 'settings';
+  if (tab !== 'video') geCloseVideoModal();
   const title = $('#geTitle');
-  if (title) title.textContent = tab === 'world' ? '世界设定' : tab === 'settings' ? '游戏目录' : '人物设定';
+  if (title) title.textContent = tab === 'world' ? '世界设定' : tab === 'settings' ? '游戏目录' : tab === 'video' ? '视频管理' : '人物设定';
   geUpdateStat();
+  geRenderStatusCopy();
   if (tab === 'world' && !geState.worldList.length) geLoadWorldList().catch(() => {});
+  if (tab === 'video' && !geState.videoLoaded) geLoadVideoList().catch(() => {});
 }
 
 function geUpdateStat() {
   const s = geState.status;
   const el = $('#geStat');
   if (!el || !s || !s.catalog || geState.tab === 'settings') { if (el) el.textContent = ''; return; }
+  if (geState.tab === 'video') {
+    el.textContent = geState.videoSummary ? `${geState.videoSummary.total} 位 · ${geState.videoSummary.videoCount} 个视频` : '';
+    return;
+  }
   el.textContent = geState.tab === 'world' ? `${s.catalog.counts.prompts} 个世界模板` : `${s.catalog.counts.npcs} 位人物`;
+}
+
+/** 游戏编辑器各子 tab 的页头文案（按实际功能写：视频管理是只读视频库，不是设定编辑）。 */
+function geRenderStatusCopy() {
+  const s = geState.status;
+  const el = $('#geStatus');
+  const de = $('#geStatusDetail');
+  if (!el || !s) return;
+  if (!s.gameRoot) el.textContent = '还没有选择游戏目录。请选择 WorldApart.exe 所在的文件夹。';
+  else if (!s.gameRootValid) el.textContent = '这个文件夹里没有找到游戏数据，请重新选择。';
+  else if (s.catalogError) el.textContent = '读取游戏数据失败，请重新选择游戏目录。';
+  else if (geState.tab === 'video') {
+    const sum = geState.videoSummary;
+    el.textContent = sum
+      ? `已连接 · 共 ${s.catalog.counts.npcs} 位人物 · ${sum.total} 位有相关视频 · ${sum.videoCount} 个视频`
+      : '已连接 · 正在读取视频…';
+  } else el.textContent = `已连接 · 共 ${s.catalog.counts.npcs} 位人物 · ${s.catalog.counts.prompts} 个世界模板 · 已修改 ${s.patch.customNpcs} 位人物 / ${s.patch.customWorlds} 个世界模板`;
+  if (de) {
+    if (!s.catalog) de.textContent = '';
+    else if (geState.tab === 'video') {
+      const c = geState.videoSummary && geState.videoSummary.groupCounts;
+      de.textContent = c
+        ? `视频直接从游戏目录读取（只读）：留影石 ${c.liuying} 条 · 结缘 ${c.jieyuan} 条 · NPC 场景视频 ${c.scene} 条；不复制文件，也不会改动游戏文件。`
+        : '视频直接从游戏目录读取（只读），不复制文件，也不会改动游戏文件。';
+    } else de.textContent = '修改会另存到本工具自己的设置里，不会改动游戏文件。';
+  }
 }
 
 async function geLoadStatus() {
@@ -1072,14 +1115,9 @@ async function geLoadStatus() {
   const rootEl = $('#geGameRoot');
   if (rootEl) rootEl.textContent = s.gameRoot || '未选择游戏目录';
   const el = $('#geStatus');
-  const de = $('#geStatusDetail');
   const side = $('#geSideStatus');
   if (!el) return s;
-  if (!s.gameRoot) el.textContent = '还没有选择游戏目录。请选择 WorldApart.exe 所在的文件夹。';
-  else if (!s.gameRootValid) el.textContent = '这个文件夹里没有找到游戏数据，请重新选择。';
-  else if (s.catalogError) el.textContent = '读取游戏数据失败，请重新选择游戏目录。';
-  else el.textContent = `已连接 · 共 ${s.catalog.counts.npcs} 位人物 · ${s.catalog.counts.prompts} 个世界模板 · 已修改 ${s.patch.customNpcs} 位人物 / ${s.patch.customWorlds} 个世界模板`;
-  if (de) de.textContent = s.catalog ? '修改会另存到本工具自己的设置里，不会改动游戏文件。' : '';
+  geRenderStatusCopy();
   if (side) { side.textContent = s.catalog ? '已连接' : (s.gameRoot ? '目录无效' : '未连接'); side.className = 'ge-side-status ' + (s.catalog ? 'ok' : 'warn'); }
   const t = s.patch && s.patch.timeout;
   if (t && $('#geTimeout')) {
@@ -1106,6 +1144,7 @@ async function geChooseGameDir() {
 async function geApplyGameDir(dir) {
   try {
     await api('/api/game-editor/config', { method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ gameRoot: dir }) });
+    geResetVideoState();
     await geLoadStatus();
     await geLoadNpcList(1);
   } catch (e) { const el = $('#geStatus'); if (el) el.textContent = '连接失败：' + String(e.message || e); }
@@ -1434,6 +1473,333 @@ async function geSaveTimeout() {
   } catch (e) { $('#geTimeoutHint').textContent = '保存失败：' + String(e.message || e); }
 }
 
+// —— 视频管理（子 tab，只读）——
+function geVideoDur(s) {
+  const x = Number(s) || 0;
+  const m = Math.floor(x / 60);
+  const sec = Math.round(x % 60);
+  return m ? `${m}:${String(sec).padStart(2, '0')}` : `${x.toFixed(1)} 秒`;
+}
+function geVideoSize(b) {
+  const n = Number(b) || 0;
+  if (n >= 1073741824) return (n / 1073741824).toFixed(2) + ' GB';
+  if (n >= 1048576) return (n / 1048576).toFixed(1) + ' MB';
+  return Math.round(n / 1024) + ' KB';
+}
+
+function geResetVideoState() {
+  geState.videoLoaded = false;
+  geState.videoList = [];
+  geState.videoSummary = null;
+  geState.videoNpc = null;
+  geState.videoMissing = [];
+  geState.videoPage = 1;
+  geState.videoScrollTop = 0;
+  geVideoPosterCache.clear();
+  geVideoPosterJobs.clear();
+  const lv = $('#geVideoListView');
+  const nv = $('#geVideoNpcView');
+  if (lv) lv.hidden = false;
+  if (nv) { nv.hidden = true; nv.innerHTML = ''; }
+  const list = $('#geVideoList'); if (list) list.innerHTML = '';
+  const c = $('#geVideoCount'); if (c) c.textContent = '';
+  const pg = $('#geVideoPage'); if (pg) pg.textContent = '';
+  const prev = $('#geVideoPrev'); if (prev) prev.disabled = true;
+  const next = $('#geVideoNext'); if (next) next.disabled = true;
+}
+
+async function geLoadVideoList() {
+  if (geVideoLoading) return;
+  if (geState.videoLoaded) { geRenderVideoList(); return; }
+  geVideoLoading = true;
+  try {
+    const r = await api('/api/game-editor/videos');
+    geState.videoList = r.npcs || [];
+    geState.videoSummary = { total: r.total || 0, videoCount: r.videoCount || 0, groupCounts: r.groupCounts || {} };
+    geState.videoMissing = r.missing || [];
+    geState.videoLoaded = true;
+    geRenderVideoList();
+    geUpdateStat();
+    geRenderStatusCopy();
+  } catch (e) {
+    const el = $('#geVideoCount'); if (el) el.textContent = '视频索引读取失败：' + String(e.message || e);
+  } finally {
+    geVideoLoading = false;
+  }
+}
+
+function geVideoCardHtml(v) {
+  const thumb = v.hasThumb ? `<img src="/api/game-editor/video-thumb/${encodeURIComponent(v.id)}" data-ge-video-poster="${esc(v.id)}" loading="lazy" alt="" />` : `<img data-ge-video-poster="${esc(v.id)}" loading="lazy" alt="" />`;
+  return `<div class="ge-video-card" data-ge-video-id="${esc(v.id)}">
+    <div class="ge-video-thumb">${thumb}<span class="ge-video-play">▶</span></div>
+    <div class="ge-video-meta"><div class="ge-video-title">${esc(v.title || v.id)}</div>
+    <div class="ge-video-sub">${esc(geVideoDur(v.durationSec))} · ${esc(geVideoSize(v.size))}</div></div></div>`;
+}
+
+function geRenderVideoList() {
+  const q = String(geState.videoQ || '').trim().toLowerCase();
+  let arr = geState.videoList || [];
+  if (q) arr = arr.filter((n) => `${n.id} ${n.name} ${n.title || ''}`.toLowerCase().includes(q));
+  const totalVideos = arr.reduce((s, n) => s + (n.videoCount || 0), 0);
+  const size = geState.videoPageSize || 24;
+  const pages = Math.max(1, Math.ceil(arr.length / size));
+  const page = Math.min(Math.max(1, geState.videoPage || 1), pages);
+  geState.videoPage = page;
+  const pageArr = arr.slice((page - 1) * size, page * size);
+  const count = $('#geVideoCount');
+  if (count) count.textContent = `共 ${arr.length} 位 · ${totalVideos} 个视频`;
+  const pg = $('#geVideoPage'); if (pg) pg.textContent = `${page} / ${pages}`;
+  const prev = $('#geVideoPrev'); if (prev) prev.disabled = page <= 1;
+  const next = $('#geVideoNext'); if (next) next.disabled = page >= pages;
+  const list = $('#geVideoList');
+  if (!list) return;
+  list.innerHTML = pageArr.length ? pageArr.map((n) => {
+    const c = n.counts || {};
+    const bits = [];
+    if (c.liuying) bits.push(`留影石 ${c.liuying}`);
+    if (c.jieyuan) bits.push(`结缘 ${c.jieyuan}`);
+    if (c.scene) bits.push(`场景 ${c.scene}`);
+    return `<div class="ge-npc-card" data-ge-video-npc="${n.id}">${geAvatarHtml(n.name, n.id, 'ge-npc-cover', n.hasPortrait)}
+      <div class="ge-npc-meta"><div class="ge-npc-name">${esc(n.name || 'NPC ' + n.id)}</div>
+      <div class="ge-npc-sub">${esc(n.title || '—')} · ${n.id}</div><div class="ge-npc-sub">${esc(bits.join(' · '))}</div></div></div>`;
+  }).join('') : '<p class="hint">没有匹配的人物。</p>';
+  $$('#geVideoList [data-ge-video-npc]').forEach((el) => el.addEventListener('click', () => geOpenVideoNpc(Number(el.dataset.geVideoNpc))));
+}
+
+function geVideoGoPage(page) {
+  geState.videoPage = page;
+  geRenderVideoList();
+  const main = $('.ge-main'); if (main) main.scrollTop = 0;
+}
+
+function geOpenVideoNpc(id) {
+  const n = (geState.videoList || []).find((x) => x.id === id);
+  if (!n) return;
+  const main = $('.ge-main'); if (main) geState.videoScrollTop = main.scrollTop;
+  geState.videoNpc = n;
+  $('#geVideoListView').hidden = true;
+  const host = $('#geVideoNpcView'); host.hidden = false;
+  const missing = (geState.videoMissing || []).filter((x) => x.npcId === n.id);
+  const missingNote = missing.length ? `<p class="hint">留影石有 ${missing.length} 条条目在游戏数据里暂无视频目录（${missing.map((x) => x.entryId).join('、')}）。</p>` : '';
+  host.innerHTML = `<div class="ge-detail-body"><button class="ge-linkbtn ge-back" id="geVideoBack">‹ 返回视频库</button>
+    <div class="ge-detail-head">${geAvatarHtml(n.name, n.id, 'ge-detail-ava', n.hasPortrait)}<div><div class="ge-detail-name">${esc(n.name || 'NPC ' + n.id)}</div><div class="ge-detail-sub">${esc(n.title || '—')} · 编号 ${n.id}</div></div><div class="ge-detail-tags">${geBadge(n.videoCount + ' 个视频')}</div></div>
+    <p class="ge-detail-note">只读预览：视频直接从游戏目录读取，不复制文件。点击卡片播放。</p>${missingNote}
+    ${n.groups.map((g) => `<section class="ge-video-group"><div class="ge-video-group-title">${esc(g.label)} <span class="muted">${g.videos.length} 个</span></div><div class="ge-video-grid">${g.videos.map(geVideoCardHtml).join('')}</div></section>`).join('')}</div>`;
+  host.querySelector('#geVideoBack').addEventListener('click', geBackToVideoList);
+  host.querySelectorAll('[data-ge-video-id]').forEach((el) => el.addEventListener('click', () => geOpenVideoModal(el.dataset.geVideoId)));
+  geHydrateVideoPosters(host);
+  if (main) main.scrollTop = 0;
+}
+
+function geBackToVideoList() {
+  geState.videoNpc = null;
+  const host = $('#geVideoNpcView'); if (host) { host.hidden = true; host.innerHTML = ''; }
+  const lv = $('#geVideoListView'); if (lv) lv.hidden = false;
+  geRenderVideoList();
+  const main = $('.ge-main');
+  if (main) {
+    const top = geState.videoScrollTop || 0;
+    main.scrollTop = top;
+    requestAnimationFrame(() => { if (!geState.videoNpc) main.scrollTop = top; });
+  }
+}
+
+// 官方截图没有/加载失败时：用浏览器 <video> 自带解码能力在本地 canvas 截首帧（不新增后端子进程）。
+function geHydrateVideoPosters(host) {
+  host.querySelectorAll('img[data-ge-video-poster]').forEach((img) => {
+    const id = img.dataset.geVideoPoster;
+    if (!id) return;
+    if (geVideoPosterCache.has(id)) { img.src = geVideoPosterCache.get(id); return; }
+    if (img.getAttribute('src')) {
+      img.addEventListener('error', () => { img.removeAttribute('src'); geCaptureVideoPoster(id); }, { once: true });
+    } else geCaptureVideoPoster(id);
+  });
+}
+
+function geCaptureVideoPoster(id) {
+  if (!id || geVideoPosterCache.has(id) || geVideoPosterJobs.has(id)) return;
+  geVideoPosterJobs.add(id);
+  const v = document.createElement('video');
+  v.muted = true; v.playsInline = true; v.preload = 'metadata';
+  v.style.cssText = 'position:fixed;left:-9999px;top:-9999px;width:2px;height:2px;opacity:0';
+  document.body.appendChild(v);
+  let done = false;
+  const cleanup = () => { try { v.remove(); } catch {} geVideoPosterJobs.delete(id); };
+  const finish = (ok) => {
+    if (done) return; done = true;
+    try {
+      if (ok && v.videoWidth) {
+        const cw = 320; const ch = Math.max(1, Math.round((v.videoHeight * cw) / v.videoWidth));
+        const cv = document.createElement('canvas'); cv.width = cw; cv.height = ch;
+        cv.getContext('2d').drawImage(v, 0, 0, cw, ch);
+        const url = cv.toDataURL('image/jpeg', 0.72);
+        geVideoPosterCache.set(id, url);
+        document.querySelectorAll('img[data-ge-video-poster]').forEach((im) => { if (im.dataset.geVideoPoster === id) im.src = url; });
+      }
+    } catch {}
+    cleanup();
+  };
+  v.addEventListener('loadeddata', () => { try { v.currentTime = (v.duration || 0) > 0.2 ? Math.min(1, v.duration * 0.1) : 0; } catch {} });
+  v.addEventListener('seeked', () => finish(true), { once: true });
+  v.addEventListener('loadeddata', () => { if ((v.duration || 0) <= 0.2) finish(true); });
+  v.addEventListener('error', () => finish(false), { once: true });
+  setTimeout(() => finish(false), 8000);
+  v.src = '/api/game-editor/video/' + encodeURIComponent(id);
+}
+
+function geFindVideoMeta(id) {
+  const n = geState.videoNpc;
+  if (!n) return null;
+  for (const g of n.groups || []) for (const v of g.videos || []) if (v.id === id) return { v, g };
+  return null;
+}
+// —— 视频声音：mp4 无音轨 → 按 segments.json 的时间点配 Wwise .wem 转出的 Ogg 音轨（<audio> 同步） ——
+function geVideoAudioClear() {
+  if (geVideoAudioTimer) { clearInterval(geVideoAudioTimer); geVideoAudioTimer = null; }
+  for (const it of geVideoAudioNodes) { try { it.a.pause(); it.a.removeAttribute('src'); it.a.load(); } catch {} }
+  geVideoAudioNodes = [];
+}
+function geVideoAudioSync() {
+  const v = $('#geVideoPlayer'); if (!v) return;
+  const t = Number(v.currentTime) || 0;
+  for (const it of geVideoAudioNodes) {
+    const active = !v.paused && !v.ended && t >= it.startSec - 0.05 && t < it.endSec + 0.05;
+    if (!active) { if (!it.a.paused) it.a.pause(); continue; }
+    const want = Math.max(0, t - it.startSec);
+    try { if (Math.abs((it.a.currentTime || 0) - want) > 0.25) it.a.currentTime = want; } catch {}
+    it.a.volume = v.volume; it.a.muted = v.muted; it.a.playbackRate = v.playbackRate;
+    if (it.a.paused) { const r = it.a.play(); if (r && r.catch) r.catch(() => {}); }
+  }
+}
+function geVideoAudioPlay() {
+  if (!geVideoAudioNodes.length) return;
+  geVideoAudioSync();
+  if (!geVideoAudioTimer) geVideoAudioTimer = setInterval(geVideoAudioSync, 60);
+}
+function geVideoAudioPause() {
+  if (geVideoAudioTimer) { clearInterval(geVideoAudioTimer); geVideoAudioTimer = null; }
+  for (const it of geVideoAudioNodes) { try { it.a.pause(); } catch {} }
+}
+function geVideoAudioSeek() { geVideoAudioSync(); }
+function geVideoAudioVolume() {
+  const v = $('#geVideoPlayer'); if (!v) return;
+  for (const it of geVideoAudioNodes) { it.a.volume = v.volume; it.a.muted = v.muted; }
+}
+function geVideoAudioRate() {
+  const v = $('#geVideoPlayer'); if (!v) return;
+  for (const it of geVideoAudioNodes) it.a.playbackRate = v.playbackRate;
+}
+// —— 统一自绘的播放控件条（不用原生 controls：mp4 无音轨会让原生音量控件置灰、风格割裂） ——
+let geVideoUiSeeking = false;
+function geVideoClock(sec) {
+  const s = Math.max(0, Math.floor(Number(sec) || 0));
+  return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+}
+function geVideoUpdateUI() {
+  const v = $('#geVideoPlayer'); if (!v) return;
+  const d = Number.isFinite(v.duration) ? v.duration : 0;
+  const time = $('#geVideoTime'); if (time) time.textContent = `${geVideoClock(v.currentTime)} / ${geVideoClock(d)}`;
+  const prog = $('#geVideoProgress');
+  if (prog) {
+    if (!geVideoUiSeeking) { prog.max = String(d || 1); prog.value = String(Math.min(v.currentTime, d || 0)); }
+    const pct = d ? Math.min(100, (v.currentTime / d) * 100) : 0;
+    let buf = 0;
+    try { if (v.buffered.length) buf = v.buffered.end(v.buffered.length - 1); } catch {}
+    const bpct = d ? Math.min(100, (buf / d) * 100) : 0;
+    prog.style.background = `linear-gradient(to right, var(--accent) 0%, var(--accent) ${pct}%, #6b7785 ${pct}%, #6b7785 ${bpct}%, #39414a ${bpct}%, #39414a 100%)`;
+  }
+  const play = $('#geVideoPlay'); if (play) { play.textContent = v.paused ? '▶' : '⏸'; play.setAttribute('aria-label', v.paused ? '播放' : '暂停'); }
+  const rate = $('#geVideoRate'); if (rate && String(rate.value) !== String(v.playbackRate)) rate.value = String(v.playbackRate);
+  const fs = $('#geVideoFullscreen'); if (fs) fs.textContent = document.fullscreenElement ? '退出全屏' : '全屏';
+}
+function geVideoPlayClick() {
+  const v = $('#geVideoPlayer'); if (!v) return;
+  if (v.paused || v.ended) { const r = v.play(); if (r && r.catch) r.catch(() => {}); } else v.pause();
+}
+function geVideoProgressInput(e) {
+  const v = $('#geVideoPlayer'); if (!v) return;
+  v.currentTime = Math.max(0, Number(e.target.value) || 0);
+  geVideoUpdateUI();
+}
+function geVideoRateChange(e) {
+  const v = $('#geVideoPlayer'); if (!v) return;
+  v.playbackRate = Number(e.target.value) || 1;
+  geVideoUpdateUI();
+}
+function geVideoFullscreenClick() {
+  const box = document.querySelector('.ge-video-modal-box');
+  if (!box) return;
+  if (document.fullscreenElement) { try { document.exitFullscreen(); } catch {} }
+  else if (box.requestFullscreen) { try { box.requestFullscreen().catch(() => {}); } catch {} }
+}
+// 原生的 video 音量控件因 mp4 无音轨被 Chromium 置灰 → 弹层底部自带可用的音量滑杆 + 静音/解除静音。
+function geVideoVolumeUpdate() {
+  const v = $('#geVideoPlayer'); if (!v) return;
+  const sl = $('#geVideoVolume'); const btn = $('#geVideoMute'); const val = $('#geVideoVolumeValue');
+  const eff = v.muted ? 0 : v.volume;
+  if (sl) sl.value = String(eff);
+  if (val) val.textContent = Math.round(eff * 100) + '%';
+  if (btn) {
+    btn.textContent = eff <= 0 ? '🔇' : (eff < 0.5 ? '🔉' : '🔊');
+    const unl = v.muted || v.volume === 0;
+    btn.setAttribute('aria-label', unl ? '取消静音' : '静音');
+    btn.title = unl ? '取消静音' : '静音';
+  }
+}
+function geVideoVolumeInput(e) {
+  const v = $('#geVideoPlayer'); if (!v) return;
+  const n = Math.max(0, Math.min(1, Number(e.target.value) || 0));
+  v.muted = false; v.volume = n;
+  if (n > 0) geVideoLastVolume = n;
+  geVideoVolumeUpdate();
+}
+function geVideoMuteClick() {
+  const v = $('#geVideoPlayer'); if (!v) return;
+  if (v.muted || v.volume === 0) {
+    if (v.volume === 0) v.volume = geVideoLastVolume || 0.5;
+    v.muted = false;
+  } else {
+    geVideoLastVolume = v.volume || 1;
+    v.muted = true;
+  }
+  geVideoVolumeUpdate();
+}
+function geVideoAudioAttach(tracks) {
+  geVideoAudioClear();
+  const v = $('#geVideoPlayer');
+  geVideoAudioNodes = (tracks || []).map((t) => {
+    const a = new Audio('/api/game-editor/video-audio/' + encodeURIComponent(t.id));
+    a.preload = 'auto';
+    if (v) { a.volume = v.volume; a.muted = v.muted; a.playbackRate = v.playbackRate; }
+    a.load();
+    return { a, startSec: Number(t.startSec) || 0, endSec: Number(t.endSec) || 0 };
+  });
+}
+
+function geOpenVideoModal(id) {
+  const m = geFindVideoMeta(id); if (!m) return;
+  const modal = $('#geVideoModal'); const p = $('#geVideoPlayer');
+  if (!modal || !p) return;
+  const title = $('#geVideoModalTitle'); if (title) title.textContent = `${geState.videoNpc.name} · ${m.v.title}`;
+  p.poster = geVideoPosterCache.get(id) || '';
+  p.src = '/api/game-editor/video/' + encodeURIComponent(id);
+  modal.hidden = false;
+  geVideoAudioAttach(m.v.audioTracks);
+  geVideoVolumeUpdate();
+  p.playbackRate = 1;
+  const rate = $('#geVideoRate'); if (rate) rate.value = '1';
+  geVideoUpdateUI();
+  const r = p.play(); if (r && r.catch) r.catch(() => {});
+}
+function geCloseVideoModal() {
+  const modal = $('#geVideoModal'); const p = $('#geVideoPlayer');
+  geVideoAudioClear();
+  geVideoUiSeeking = false;
+  try { if (document.fullscreenElement) document.exitFullscreen(); } catch {}
+  if (p) { try { p.pause(); } catch {} p.removeAttribute('src'); try { p.load(); } catch {} }
+  if (modal) modal.hidden = true;
+}
+
 function geOnShow() {
   geLoadStatus().then(() => {
     if (geState.status?.gameRootValid && geState.status?.catalog) geLoadNpcList(geState.page || 1).catch(() => {});
@@ -1455,6 +1821,59 @@ function geOnShow() {
   bind('#geWorldGo', 'click', () => geLoadWorldList().catch(() => {}));
   bind('#geWorldSearch', 'keydown', (e) => { if (e.key === 'Enter') geLoadWorldList().catch(() => {}); });
   bind('#geTimeoutSave', 'click', () => geSaveTimeout());
+  bind('#geVideoGo', 'click', () => { geState.videoQ = $('#geVideoSearch')?.value || ''; geVideoGoPage(1); });
+  bind('#geVideoSearch', 'keydown', (e) => { if (e.key === 'Enter') { geState.videoQ = $('#geVideoSearch')?.value || ''; geVideoGoPage(1); } });
+  bind('#geVideoPrev', 'click', () => { if (geState.videoPage > 1) geVideoGoPage(geState.videoPage - 1); });
+  bind('#geVideoNext', 'click', () => geVideoGoPage(geState.videoPage + 1));
+  bind('#geVideoModalClose', 'click', geCloseVideoModal);
+  const gvModal = $('#geVideoModal');
+  if (gvModal) gvModal.addEventListener('click', (e) => { if (e.target === gvModal) geCloseVideoModal(); });
+  document.addEventListener('keydown', (e) => {
+    if (!gvModal || gvModal.hidden) return;
+    if (e.key === 'Escape') { geCloseVideoModal(); return; }
+    if (e.target && /^(INPUT|SELECT|TEXTAREA|BUTTON)$/.test(e.target.tagName)) return;
+    const v = $('#geVideoPlayer'); if (!v) return;
+    if (e.key === ' ') { e.preventDefault(); geVideoPlayClick(); }
+    else if (e.key === 'ArrowRight') { v.currentTime = Math.min(v.duration || 0, v.currentTime + 5); }
+    else if (e.key === 'ArrowLeft') { v.currentTime = Math.max(0, v.currentTime - 5); }
+    else if (e.key === 'm' || e.key === 'M') geVideoMuteClick();
+    else if (e.key === 'f' || e.key === 'F') geVideoFullscreenClick();
+  });
+  const gvPlayer = $('#geVideoPlayer');
+  if (gvPlayer) {
+    gvPlayer.addEventListener('play', geVideoAudioPlay);
+    gvPlayer.addEventListener('pause', geVideoAudioPause);
+    gvPlayer.addEventListener('ended', geVideoAudioPause);
+    gvPlayer.addEventListener('timeupdate', geVideoAudioSync);
+    gvPlayer.addEventListener('seeked', geVideoAudioSeek);
+    gvPlayer.addEventListener('volumechange', geVideoAudioVolume);
+    gvPlayer.addEventListener('volumechange', geVideoVolumeUpdate);
+    gvPlayer.addEventListener('ratechange', geVideoAudioRate);
+    gvPlayer.addEventListener('play', geVideoUpdateUI);
+    gvPlayer.addEventListener('pause', geVideoUpdateUI);
+    gvPlayer.addEventListener('ended', geVideoUpdateUI);
+    gvPlayer.addEventListener('loadedmetadata', geVideoUpdateUI);
+    gvPlayer.addEventListener('durationchange', geVideoUpdateUI);
+    gvPlayer.addEventListener('timeupdate', geVideoUpdateUI);
+    gvPlayer.addEventListener('progress', geVideoUpdateUI);
+    gvPlayer.addEventListener('click', geVideoPlayClick);
+    gvPlayer.addEventListener('dblclick', geVideoFullscreenClick);
+  }
+  const gvv = $('#geVideoVolume');
+  if (gvv) gvv.addEventListener('input', geVideoVolumeInput);
+  const gvm = $('#geVideoMute');
+  if (gvm) gvm.addEventListener('click', geVideoMuteClick);
+  const gvPlay = $('#geVideoPlay'); if (gvPlay) gvPlay.addEventListener('click', geVideoPlayClick);
+  const gvProg = $('#geVideoProgress');
+  if (gvProg) {
+    gvProg.addEventListener('input', geVideoProgressInput);
+    gvProg.addEventListener('pointerdown', () => { geVideoUiSeeking = true; });
+    gvProg.addEventListener('pointerup', () => { geVideoUiSeeking = false; geVideoUpdateUI(); });
+    gvProg.addEventListener('change', () => { geVideoUiSeeking = false; geVideoUpdateUI(); });
+  }
+  const gvRate = $('#geVideoRate'); if (gvRate) gvRate.addEventListener('change', geVideoRateChange);
+  const gvFs = $('#geVideoFullscreen'); if (gvFs) gvFs.addEventListener('click', geVideoFullscreenClick);
+  document.addEventListener('fullscreenchange', geVideoUpdateUI);
 })();
 
 // —— Tabs ——

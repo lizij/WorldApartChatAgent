@@ -9,7 +9,9 @@ import path from 'node:path';
 import os from 'node:os';
 import { loadCatalog, normalizeGameRoot, looksLikeGameRoot, LANGS, displayText } from './catalog.js';
 import { getPromptLabel } from './promptLabels.js';
-import { getPortraitPng } from './portrait.js';
+import { getPortraitPng, getTextureThumbPng } from './portrait.js';
+import { buildVideoIndex } from './videoCatalog.js';
+import { wemToOgg } from './videoAudio.js';
 import * as store from './patchStore.js';
 
 const I18N_FIELDS = [
@@ -156,6 +158,9 @@ export function createGameEditorService({ config, logger } = {}) {
   let cacheRoot = '';
   let cacheCatalog = null;
   let cacheAt = 0;
+  let cacheVideo = null;
+  let cacheVideoRoot = '';
+  let cacheVideoCatalog = null;
 
   function gameRootFromConfig() {
     const c = config?.get ? config.get() : {};
@@ -232,6 +237,9 @@ export function createGameEditorService({ config, logger } = {}) {
     config.update({ gameEditor: { gameRoot: p } });
     cacheRoot = '';
     cacheCatalog = null;
+    cacheVideo = null;
+    cacheVideoRoot = '';
+    cacheVideoCatalog = null;
     return status();
   }
 
@@ -314,6 +322,71 @@ export function createGameEditorService({ config, logger } = {}) {
       return getPortraitPng(root, b.portraitIcon);
     } catch (e) {
       if (logger) logger.append({ kind: 'server', status: 'game_editor_portrait_error', id: Number(idRaw), error: String(e.message || e) });
+      return null;
+    }
+  }
+
+  // —— 视频管理（只读，视频原地流式返回；绝不复制文件）——
+  function getVideoIndex() {
+    const { root } = gameRootFromConfig();
+    const { catalog, error } = tryCatalog(root);
+    if (!catalog) throw new Error(error || 'catalog 未就绪');
+    if (cacheVideo && cacheVideoRoot === root && cacheVideoCatalog === catalog) return cacheVideo;
+    const idx = buildVideoIndex(root, catalog);
+    cacheVideo = idx;
+    cacheVideoRoot = root;
+    cacheVideoCatalog = catalog;
+    return idx;
+  }
+
+  function listVideos() {
+    const idx = getVideoIndex();
+    const groupCounts = { liuying: 0, jieyuan: 0, scene: 0 };
+    for (const n of idx.npcs) for (const g of n.groups) groupCounts[g.key] = (groupCounts[g.key] || 0) + g.videos.length;
+    return { total: idx.total, videoCount: idx.videoCount, groupCounts, npcs: idx.npcs, missing: idx.missing };
+  }
+
+  /** 按索引里的不透明 id 取视频文件（白名单；只允许 MergedVideoResources~ 下的 .mp4）。 */
+  function getVideoFile(idRaw) {
+    const idx = getVideoIndex();
+    const item = idx.byId.get(String(idRaw || ''));
+    if (!item || !item.filePath) return null;
+    const abs = path.resolve(item.filePath);
+    if (!abs.startsWith(idx.root + path.sep)) return null;
+    const rel = path.relative(idx.root, abs);
+    if (!rel || rel.startsWith('..') || path.isAbsolute(rel) || path.extname(abs).toLowerCase() !== '.mp4') return null;
+    try {
+      const st = fs.statSync(abs);
+      if (!st.isFile()) return null;
+      return { filePath: abs, size: st.size, kind: item.kind, title: item.title, id: item.id };
+    } catch {
+      return null;
+    }
+  }
+
+  /** 官方 Photography 截图缩图（仅留影命中；其余返回 null → 前端 canvas 首帧兜底）。 */
+  function getVideoThumb(idRaw) {
+    const idx = getVideoIndex();
+    const item = idx.byId.get(String(idRaw || ''));
+    if (!item || !item.thumbAssetPath) return null;
+    try {
+      const { root } = gameRootFromConfig();
+      return getTextureThumbPng(root, item.thumbAssetPath, 480);
+    } catch (e) {
+      if (logger) logger.append({ kind: 'server', status: 'game_editor_video_thumb_error', id: String(idRaw || ''), error: String(e.message || e) });
+      return null;
+    }
+  }
+
+  /** 视频对应的 Wwise 音轨：wem → 标准 Ogg Vorbis 内存 Buffer（缓存）；找不到/转换失败 null。 */
+  function getVideoAudio(audioId) {
+    const idx = getVideoIndex();
+    const a = idx.audioById && idx.audioById.get(String(audioId || ''));
+    if (!a || !a.filePath) return null;
+    try {
+      return wemToOgg(a.filePath);
+    } catch (e) {
+      if (logger) logger.append({ kind: 'server', status: 'game_editor_video_audio_error', id: String(audioId || ''), error: String(e.message || e) });
       return null;
     }
   }
@@ -541,6 +614,10 @@ export function createGameEditorService({ config, logger } = {}) {
     listWorld,
     getWorld,
     getPortrait,
+    listVideos,
+    getVideoFile,
+    getVideoThumb,
+    getVideoAudio,
     timeoutView,
     preview,
     save,

@@ -82,6 +82,21 @@ export function loadCatalog(gameRoot) {
   const personas = Array.isArray(personaJson.json) ? personaJson.json : [];
   const prompts = Array.isArray(promptJson.json) ? promptJson.json : [];
 
+  // 视频管理子 tab 用：忆海回溯条目 + 留影小游戏表（同一 Luban bundle 的 TextAsset，读不到不致命）。
+  // 注意这两张表不在原 5 张「必须表」清单里，缺失时返回空数组，不能让整个游戏编辑器不可用。
+  const optionalJson = (name) => {
+    try {
+      const text = textByName.get(name);
+      if (text == null) return [];
+      const val = JSON.parse(text);
+      return Array.isArray(val) ? val : [];
+    } catch {
+      return [];
+    }
+  };
+  const memoriaEntries = optionalJson('tbmemoriaentry');
+  const minigameShooting = optionalJson('tbminigameshooting');
+
   const baseById = new Map(base.map((r) => [Number(r.id), r]));
   const personaById = new Map(personas.map((r) => [Number(r.npcId), r]));
   const promptByKey = new Map(prompts.map((r) => [String(r.templateKey), r]));
@@ -103,6 +118,8 @@ export function loadCatalog(gameRoot) {
     personaById,
     promptByKey,
     ids,
+    memoriaEntries,
+    minigameShooting,
     constants: { ...constJson, ...ainpcConst },
     promptMaxChars: Number(ainpcConst.AINPC_PROMPT_MAX_CHARS) || 24000,
   };

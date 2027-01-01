@@ -211,3 +211,49 @@ export function getPortraitPng(gameRoot, portraitPath) {
   pngCache.set(key, png);
   return png;
 }
+
+function scaleRgbaNearest(rgba, w, h, nw, nh) {
+  const out = Buffer.alloc(nw * nh * 4);
+  for (let y = 0; y < nh; y += 1) {
+    const sy = Math.min(h - 1, Math.floor((y + 0.5) * h / nh));
+    for (let x = 0; x < nw; x += 1) {
+      const sx = Math.min(w - 1, Math.floor((x + 0.5) * w / nw));
+      rgba.copy(out, (y * nw + x) * 4, (sy * w + sx) * 4, (sy * w + sx) * 4 + 4);
+    }
+  }
+  return out;
+}
+
+// 视频管理「官方 Photography 截图」缩图：原图 2048×1024 / ~1.57MB，不能原尺寸喂 <img>。
+// 独立于 pngCache（那个上限 200 条全尺寸 PNG，会吃几百 MB）；这里只缓存缩到 480 宽的 PNG。
+const thumbPngCache = new Map(); // root|path|maxWidth -> Buffer
+export function getTextureThumbPng(gameRoot, assetPath, maxWidth = 480) {
+  const key = gameRoot + '|' + assetPath + '|' + maxWidth;
+  if (thumbPngCache.has(key)) return thumbPngCache.get(key);
+  const manifest = getManifest(gameRoot);
+  const entry = loadPortraitBundle(gameRoot, manifest, assetPath);
+  if (!entry) return null;
+  const name = path.basename(assetPath).replace(/\.[^.]+$/, '').toLowerCase();
+  const o = entry.texByName.get(name);
+  if (!o) return null;
+  const raw = entry.data.subarray(entry.dataOffset + o.byteStart, entry.dataOffset + o.byteStart + o.byteSize);
+  const meta = parseTexMeta(raw);
+  let texData;
+  if (meta.streamSize > 0) {
+    if (!entry.resNode) return null;
+    const start = entry.resNode.offset + meta.streamOffset;
+    texData = entry.data.subarray(start, start + meta.streamSize);
+  } else texData = meta.inlineData;
+  let rgba;
+  if (meta.format === 12) rgba = decodeDxt5(texData, meta.width, meta.height);
+  else if (meta.format === 10) rgba = decodeDxt1(texData, meta.width, meta.height);
+  else if (meta.format === 4) rgba = Buffer.from(texData);
+  else return null;
+  rgba = flipY(rgba, meta.width, meta.height);
+  const nw = Math.min(maxWidth, meta.width);
+  const nh = Math.max(1, Math.round((meta.height * nw) / meta.width));
+  const png = encodePng(scaleRgbaNearest(rgba, meta.width, meta.height, nw, nh), nw, nh);
+  if (thumbPngCache.size > 200) thumbPngCache.clear();
+  thumbPngCache.set(key, png);
+  return png;
+}

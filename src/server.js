@@ -405,6 +405,82 @@ function serveStatic(req, res, pathname) {
   });
 }
 
+/**
+ * 视频流：单段 Range（RFC 7233 最简版） + HEAD。HTML5 <video> 的拖动/分段加载依赖 206。
+ * 不用 fs.readFile（视频 30–100MB，会卡 event loop），用 createReadStream 的 start/end。
+ */
+function parseSingleRange(header, size) {
+  const m = /^bytes=(\d*)-(\d*)$/.exec(String(header || '').trim());
+  if (!m) return null;
+  const [, a, b] = m;
+  if (a === '' && b === '') return null;
+  let start;
+  let end;
+  if (a === '') {
+    const n = Number(b);
+    if (!Number.isFinite(n) || n <= 0) return null;
+    start = Math.max(0, size - n);
+    end = size - 1;
+  } else {
+    start = Number(a);
+    end = b === '' ? size - 1 : Number(b);
+  }
+  if (!Number.isFinite(start) || !Number.isFinite(end) || start < 0 || start > end || start >= size) return null;
+  return { start, end: Math.min(end, size - 1) };
+}
+
+function serveVideoFile(req, res, filePath) {
+  const st = fs.statSync(filePath);
+  const size = st.size;
+  const base = { 'content-type': 'video/mp4', 'accept-ranges': 'bytes', 'cache-control': 'private, max-age=3600' };
+  const isHead = req.method === 'HEAD';
+  const rangeHeader = req.headers.range;
+  if (rangeHeader) {
+    const r = parseSingleRange(rangeHeader, size);
+    if (!r) {
+      res.writeHead(416, { 'content-range': `bytes */${size}`, 'content-type': 'text/plain; charset=utf-8' });
+      res.end('Range Not Satisfiable');
+      return;
+    }
+    res.writeHead(206, {
+      ...base,
+      'content-range': `bytes ${r.start}-${r.end}/${size}`,
+      'content-length': String(r.end - r.start + 1),
+    });
+    if (isHead) return res.end();
+    const stream = fs.createReadStream(filePath, { start: r.start, end: r.end });
+    stream.on('error', () => { try { res.destroy(); } catch {} });
+    res.on('close', () => stream.destroy());
+    return stream.pipe(res);
+  }
+  res.writeHead(200, { ...base, 'content-length': String(size) });
+  if (isHead) return res.end();
+  const stream = fs.createReadStream(filePath);
+  stream.on('error', () => { try { res.destroy(); } catch {} });
+  res.on('close', () => stream.destroy());
+  stream.pipe(res);
+}
+
+/** 内存 Buffer 的 Range 响应（给 video-audio 的 Ogg 用；最大也就几百 KB）。 */
+function serveBufferRange(req, res, buffer, contentType) {
+  const size = buffer.length;
+  const base = { 'content-type': contentType, 'accept-ranges': 'bytes', 'cache-control': 'private, max-age=3600' };
+  const isHead = req.method === 'HEAD';
+  const rh = req.headers.range;
+  if (rh) {
+    const r = parseSingleRange(rh, size);
+    if (!r) {
+      res.writeHead(416, { 'content-range': `bytes */${size}`, 'content-type': 'text/plain; charset=utf-8' });
+      res.end('Range Not Satisfiable');
+      return;
+    }
+    res.writeHead(206, { ...base, 'content-range': `bytes ${r.start}-${r.end}/${size}`, 'content-length': String(r.end - r.start + 1) });
+    return res.end(isHead ? undefined : buffer.subarray(r.start, r.end + 1));
+  }
+  res.writeHead(200, { ...base, 'content-length': String(size) });
+  res.end(isHead ? undefined : buffer);
+}
+
 function maskKey(k) {
   const s = String(k || '');
   return s.length <= 10 ? '***' : s.slice(0, 4) + '****' + s.slice(-4);
@@ -579,6 +655,52 @@ export function createServer({ config, logger, getPortFallback = null }) {
       if (!buf) return sendJsonError(res, 404, 'not_found', '该人物没有头像');
       res.writeHead(200, { 'content-type': 'image/png', 'cache-control': 'private, max-age=3600' });
       res.end(buf);
+    } catch (e) {
+      sendJsonError(res, 400, 'game_editor_error', String(e.message || e));
+    }
+  }
+
+  function handleGameEditorVideos(req, res) {
+    try {
+      res.setHeader('content-type', 'application/json; charset=utf-8');
+      res.end(JSON.stringify({ ok: true, ...gameEditor.listVideos() }));
+    } catch (e) {
+      sendJsonError(res, 400, 'game_editor_error', String(e.message || e));
+    }
+  }
+
+  function handleGameEditorVideoFile(req, res, idRaw) {
+    let id = idRaw;
+    try { id = decodeURIComponent(idRaw); } catch {}
+    try {
+      const v = gameEditor.getVideoFile(id);
+      if (!v) return sendJsonError(res, 404, 'not_found', '视频不存在');
+      serveVideoFile(req, res, v.filePath);
+    } catch (e) {
+      sendJsonError(res, 400, 'game_editor_error', String(e.message || e));
+    }
+  }
+
+  function handleGameEditorVideoThumb(req, res, idRaw) {
+    let id = idRaw;
+    try { id = decodeURIComponent(idRaw); } catch {}
+    try {
+      const buf = gameEditor.getVideoThumb(id);
+      if (!buf) return sendJsonError(res, 404, 'not_found', '该视频没有官方截图');
+      res.writeHead(200, { 'content-type': 'image/png', 'content-length': String(buf.length), 'cache-control': 'private, max-age=3600' });
+      res.end(buf);
+    } catch (e) {
+      sendJsonError(res, 400, 'game_editor_error', String(e.message || e));
+    }
+  }
+
+  function handleGameEditorVideoAudio(req, res, idRaw) {
+    let id = idRaw;
+    try { id = decodeURIComponent(idRaw); } catch {}
+    try {
+      const buf = gameEditor.getVideoAudio(id);
+      if (!buf) return sendJsonError(res, 404, 'not_found', '音频不存在');
+      serveBufferRange(req, res, buf, 'audio/ogg');
     } catch (e) {
       sendJsonError(res, 400, 'game_editor_error', String(e.message || e));
     }
@@ -2710,6 +2832,7 @@ export function createServer({ config, logger, getPortFallback = null }) {
         if (normPath === '/api/game-editor/status' && req.method === 'GET') return handleGameEditorStatus(req, res);
         if (normPath === '/api/game-editor/config' && req.method === 'PUT') return await handleGameEditorConfig(req, res);
         if (normPath === '/api/game-editor/npcs' && req.method === 'GET') return handleGameEditorNpcs(req, res, url);
+        if (normPath === '/api/game-editor/videos' && req.method === 'GET') return handleGameEditorVideos(req, res);
         if (normPath === '/api/game-editor/world' && req.method === 'GET') return handleGameEditorWorldList(req, res, url);
         if (normPath === '/api/game-editor/save' && req.method === 'POST') return await handleGameEditorSave(req, res);
         if (normPath === '/api/game-editor/backups' && req.method === 'GET') return handleGameEditorBackups(req, res);
@@ -2717,6 +2840,12 @@ export function createServer({ config, logger, getPortFallback = null }) {
         if (mgeNpc && req.method === 'GET') return handleGameEditorNpc(req, res, mgeNpc[1]);
         const mgePortrait = normPath.match(/^\/api\/game-editor\/portrait\/([^/]+)$/);
         if (mgePortrait && req.method === 'GET') return handleGameEditorPortrait(req, res, mgePortrait[1]);
+        const mgeVideo = normPath.match(/^\/api\/game-editor\/video\/([^/]+)$/);
+        if (mgeVideo && (req.method === 'GET' || req.method === 'HEAD')) return handleGameEditorVideoFile(req, res, mgeVideo[1]);
+        const mgeVideoThumb = normPath.match(/^\/api\/game-editor\/video-thumb\/([^/]+)$/);
+        if (mgeVideoThumb && req.method === 'GET') return handleGameEditorVideoThumb(req, res, mgeVideoThumb[1]);
+        const mgeVideoAudio = normPath.match(/^\/api\/game-editor\/video-audio\/([^/]+)$/);
+        if (mgeVideoAudio && (req.method === 'GET' || req.method === 'HEAD')) return handleGameEditorVideoAudio(req, res, mgeVideoAudio[1]);
         const mgeWorld = normPath.match(/^\/api\/game-editor\/world\/([^/]+)$/);
         if (mgeWorld && req.method === 'GET') return handleGameEditorWorld(req, res, mgeWorld[1]);
         // 知识库（游戏设定知识库）

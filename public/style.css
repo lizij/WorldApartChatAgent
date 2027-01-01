@@ -521,3 +521,35 @@ select:focus { border-color: var(--accent); }
 .enh-nav-desc { font-size: 11px; color: var(--muted); }
 .enh-pane { display: none; }
 .enh-pane.active { display: block; }
+
+/* —— 游戏编辑器 · 视频管理 —— */
+.ge-video-group { margin-top: 18px; }
+.ge-video-group-title { font-size: 14px; font-weight: 600; margin-bottom: 8px; }
+.ge-video-group-title .muted { font-weight: 400; font-size: 12px; }
+.ge-video-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 12px; }
+.ge-video-card { background: var(--panel2); border: 1px solid var(--border); border-radius: 8px; overflow: hidden; cursor: pointer; transition: border-color .15s ease, transform .15s ease; }
+.ge-video-card:hover { border-color: var(--accent); transform: translateY(-1px); }
+.ge-video-thumb { position: relative; aspect-ratio: 16 / 9; background: #000; overflow: hidden; }
+.ge-video-thumb img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.ge-video-play { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); width: 38px; height: 38px; line-height: 38px; text-align: center; border-radius: 50%; background: rgba(0, 0, 0, .55); color: #fff; font-size: 16px; }
+.ge-video-meta { padding: 7px 9px 8px; }
+.ge-video-title { font-size: 12.5px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ge-video-sub { font-size: 11px; color: var(--muted); margin-top: 3px; }
+.ge-video-modal { position: fixed; inset: 0; z-index: 9999; display: flex; align-items: center; justify-content: center; background: rgba(0, 0, 0, .78); }
+.ge-video-modal[hidden] { display: none; }
+.ge-video-modal-box { position: relative; max-width: 92vw; max-height: 92vh; background: #000; padding: 8px; display: flex; flex-direction: column; gap: 6px; }
+.ge-video-modal-box video { display: block; max-width: 88vw; max-height: 80vh; background: #000; }
+.ge-video-modal-foot { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.ge-video-modal-title { color: #ddd; font-size: 12px; padding: 0 2px; }
+.ge-video-modal-close { position: absolute; right: 4px; top: 4px; z-index: 2; width: 28px; height: 28px; border: 0; border-radius: 50%; background: rgba(0, 0, 0, .6); color: #fff; font-size: 18px; line-height: 24px; cursor: pointer; }
+.ge-video-controls { display: flex; align-items: center; gap: 8px; padding: 4px 2px 2px; color: #ddd; font-size: 12px; }
+.ge-video-ctrl-btn { border: 0; background: transparent; color: #ddd; font: inherit; font-size: 13px; padding: 3px 6px; border-radius: 4px; cursor: pointer; white-space: nowrap; }
+.ge-video-ctrl-btn:hover { background: rgba(255, 255, 255, .14); color: #fff; }
+.ge-video-ctrl-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.ge-video-time { flex: 0 0 auto; min-width: 84px; font-variant-numeric: tabular-nums; color: #ccc; }
+.ge-video-progress { flex: 1 1 auto; min-width: 80px; height: 4px; margin: 0; -webkit-appearance: none; appearance: none; border-radius: 2px; background: #39414a; cursor: pointer; }
+.ge-video-progress::-webkit-slider-thumb { -webkit-appearance: none; width: 12px; height: 12px; border-radius: 50%; background: var(--accent); border: 2px solid #fff; }
+.ge-video-volume { display: flex; align-items: center; gap: 4px; flex: 0 0 auto; }
+.ge-video-volume-slider { width: 90px; accent-color: var(--accent); }
+.ge-video-volume-value { width: 36px; text-align: right; color: var(--muted); font-size: 12px; }
+.ge-video-rate { width: auto; flex: 0 0 auto; background: var(--panel); color: #ddd; border: 1px solid var(--border); border-radius: 4px; font-size: 12px; padding: 2px 4px; }

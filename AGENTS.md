@@ -29,6 +29,8 @@
 | NeuTTS Mini 1 替换 Kokoro · 可行性评估 | [docs/neutts-mini.md](docs/neutts-mini.md) |
 | mili-tts 替换 Kokoro · 完整方案评估（定案） | [docs/mili-tts.md](docs/mili-tts.md) |
 | 游戏编辑器（世界/人物设定编辑）设计 | [docs/game-editor.md](docs/game-editor.md) |
+| 游戏编辑器「视频管理」子 tab | [docs/video-manager.md](docs/video-manager.md) |
+| NPC 视频数据调研（留影石 / 结缘） | [docs/npc-video-research.md](docs/npc-video-research.md) |
 | 管理页排版与文案优化 · 方案评估 | [docs/ui-polish.md](docs/ui-polish.md) |
 | 思考强度设置（替代禁用思考链）· 方案评估 | [docs/thinking-effort.md](docs/thinking-effort.md) |
 | 实验性功能正式化 + 知识库归位 · 方案评估 | [docs/formalize-features.md](docs/formalize-features.md) |
@@ -387,6 +389,11 @@ data/  或  data_test/
 - 0.23.7：召回调优后复核补丁：`normalizeKnowledge` 一次性 `defaultsVersion:2` 迁移（update 不再改回用户值）、rewrite 后重算 context 再召回、B context 全量、context 去重前移+全文比较、app 默认值 5/800/.5、补断言。已出包：`releases/WorldApartNpcAgent-0.23.7-win-portable.exe`（100,096,060 B，2026-12-26）。
 - 0.24.0：**实验性功能正式化 + 知识库归位**：原 3 个实验性功能（多 NPC 共演 / 请求重写 / 语音朗读）转正式并集中到新「对话增强」一级 tab（页内 3 节子导航）；游戏设定知识库移入「实验功能」页（加「实验性」tag、默认不启用）；默认值按 release/data 对齐 5 项（reasoningEffort low / includeUsage true / requestRewrite.cache.mode exact / coStarWritesMemory true / tts.voices.female deepseek:stella）；7 个一级 tab。`test:thinking-effort` 16（改默认断言）/ `test:knowledge` 14 / `test:game-editor` 全过，浏览器实测通过。已出包：`releases/WorldApartNpcAgent-0.24.0-win-portable.exe`（100,097,285 B，FileVersion/ProductVersion 0.24.0，2027-01-01，SHA-256 72489071…DB933A）。 便携版 --test 冒烟通过。
 - 0.25.0：**mili-tts 内置引擎替换 Kokoro**：`src/tts/mili.js` + `src/tts/mili-worker.mjs`（worker_threads + 官方 web wasm，`mili:linxi` 林溪 / `mili:suqing` 苏晴，24 kHz，16.6 MB）；`tts.voices.female` 默认 `mili:linxi`，Kokoro 下线（旧 `kokoro:*` 提示重选，不静默换音色）；删 `tts-engines/kokoro` 与 `/api/tts/install`。`npm run test:mili-tts` 20 项 ALL PASS。已出包：`releases/WorldApartNpcAgent-0.25.0-win-portable.exe`（100,095,728 B，2027-01-01）。
+- 0.26.0：**游戏编辑器「视频管理」子 tab**：`src/gameEditor/videoCatalog.js` + `/api/game-editor/videos`、`/api/game-editor/video/:id`（Range 206）、`/api/game-editor/video-thumb/:id`；第 4 个 ge 子 tab 按 NPC 卡列 **466 位 / 749 个视频**（留影石 143 + 结缘 26 + NPC 场景 580；`npc_0` 剔除，3 条柳秀娘缺视频）；预览留影优先官方 Photography 缩图 480×240 PNG，其余前端 canvas 首帧；`<video controls>` 可播可拖。`npm run test:video-manager` 4 项 PASS + browser 实测 0 error。已出包：`releases/WorldApartNpcAgent-0.26.0-win-portable.exe`（100,100,545 B，FileVersion/ProductVersion 0.26.0，2027-01-02，SHA-256 8B4741C6…3A3D21）。
+- 0.26.1：**修视频没声音 + 视频管理页头文案**：mp4 无音轨 → 接 Wwise `cine_<dir>_<段号>.wem`，`videoAudio.js`+vendor ww2ogg(-ts) 转 Ogg，`/api/game-editor/video-audio/:id`（168 视频/211 音轨，front `<audio>` 与 currentTime 同步）；`geRenderStatusCopy` 视频 tab 用只读视频库文案。`test:video-manager` 5 项 PASS。已出包：`releases/WorldApartNpcAgent-0.26.1-win-portable.exe`（100,171,729 B，FileVersion/ProductVersion 0.26.1，2027-01-02，SHA-256 E3964E80…3CCC29）。
+- 0.26.2：**修视频管理原生音量控件置灰**：弹层底部自绘 `#geVideoMute`/`#geVideoVolume` 滑杆（`geVideoVolumeUpdate/Input/MuteClick`，`geVideoLastVolume`），`volumechange` 同步 `<audio>` 音量；CSS 藏原生置灰控件。`test:video-manager` 5 项 PASS。已出包：`releases/WorldApartNpcAgent-0.26.2-win-portable.exe`（100,173,780 B，FileVersion/ProductVersion 0.26.2，2027-01-02，SHA-256 DF42DB02…B2DDC）。
+- 0.27.0：**整套播放控件统一自绘**：去 `<video controls>`，弹层自绘 `.ge-video-controls`（播放/时间/进度条/音量/倍速/全屏，`geVideoUpdateUI/PlayClick/ProgressInput/RateChange/FullscreenClick`，键盘 Space/←→/m/f）；`test:video-manager` 5 项 PASS。已出包：`releases/WorldApartNpcAgent-0.27.0-win-portable.exe`（100,173,624 B，FileVersion/ProductVersion 0.27.0，2027-01-02，SHA-256 57143DC0…A31D1）。
+- 0.28.0：**视频库分页 + 返回保留滚动**：视频管理 NPC 列表 `videoPageSize=24` 分页（`#geVideoPrev`/`#geVideoPage`/`#geVideoNext`，`geVideoGoPage`），搜索回第 1 页；`videoScrollTop` 记住列表滚动，`geBackToVideoList` 还原。`test:video-manager` 5 项 PASS。已出包：`releases/WorldApartNpcAgent-0.28.0-win-portable.exe`（100,174,878 B，FileVersion/ProductVersion 0.28.0，2027-01-02，SHA-256 39F5BA7C…EBC6）。
 
 > 逐条验证证据、修过的缺陷与排障手册见 [docs/verification-log.md](docs/verification-log.md)。
 
